@@ -1,6 +1,7 @@
 const TuitionRecord = require('../models/TuitionRecord');
 const Class = require('../models/Class');
 const User = require('../models/User');
+const { calculateTuition } = require('../services/tuitionAmounts');
 
 // GET /api/tuition?classId=&month=&year=
 const getTuitionRecord = async (req, res) => {
@@ -40,12 +41,39 @@ const upsertTuitionRecord = async (req, res) => {
     }
 
     const existingRecord = await TuitionRecord.findOne({ class: classId, month: Number(month), year: Number(year) });
-    const existingPaymentByStudent = new Map(
+    const existingAdjustmentByStudent = new Map(
       (existingRecord?.studentAdjustments || []).map((adj) => [
         String(adj.student?._id || adj.student),
-        { isPaid: !!adj.isPaid, paidAt: adj.paidAt || null },
+        adj,
       ])
     );
+
+    const submittedAdjustments = studentAdjustments || [];
+    const newStudentIds = submittedAdjustments
+      .map(a => a.student?._id || a.student)
+      .filter(id => id && !existingAdjustmentByStudent.has(String(id)));
+    const students = newStudentIds.length
+      ? await User.find({ _id: { $in: newStudentIds }, role: 'student' }).select('tuitionDiscount').lean()
+      : [];
+    const discountsByStudent = new Map(students.map(student => [String(student._id), student.tuitionDiscount]));
+
+    const adjustments = submittedAdjustments.map(a => {
+      const studentId = a.student?._id || a.student;
+      const previous = existingAdjustmentByStudent.get(String(studentId));
+      const discount = previous || discountsByStudent.get(String(studentId));
+      return {
+        student: studentId,
+        studentName: a.studentName || a.name || a.student?.name || '',
+        studentEmail: a.studentEmail || a.email || a.student?.email || '',
+        absentSessions: Number(a.absentSessions) || 0,
+        extraSessions: Number(a.extraSessions) || 0,
+        discountType: discount?.discountType ?? 'fixed',
+        discountValue: discount?.discountValue ?? 0,
+        isPaid: a.isPaid != null ? !!a.isPaid : !!previous?.isPaid,
+        paidAt: a.isPaid != null ? (a.isPaid ? (a.paidAt || previous?.paidAt || new Date()) : null) : (previous?.paidAt || null),
+        note: a.note || '',
+      };
+    });
 
     const record = await TuitionRecord.findOneAndUpdate(
       { class: classId, month: Number(month), year: Number(year) },
@@ -56,20 +84,7 @@ const upsertTuitionRecord = async (req, res) => {
         totalSessions: Number(totalSessions),
         holidaySessions: Number(holidaySessions) || 0,
         feePerSession: Number(feePerSession),
-        studentAdjustments: (studentAdjustments || []).map((a) => {
-          const studentId = a.student?._id || a.student;
-          const previousPayment = existingPaymentByStudent.get(String(studentId));
-          return {
-            student: studentId,
-            studentName: a.studentName || a.name || a.student?.name || '',
-            studentEmail: a.studentEmail || a.email || a.student?.email || '',
-            absentSessions: Number(a.absentSessions) || 0,
-            extraSessions: Number(a.extraSessions) || 0,
-            isPaid: a.isPaid != null ? !!a.isPaid : !!previousPayment?.isPaid,
-            paidAt: a.isPaid != null ? (a.isPaid ? (a.paidAt || previousPayment?.paidAt || new Date()) : null) : (previousPayment?.paidAt || null),
-            note: a.note || '',
-          };
-        }),
+        studentAdjustments: adjustments,
         note: note || '',
         createdBy: req.user._id,
       },
@@ -186,10 +201,8 @@ const getRevenueReport = async (req, res) => {
     let unpaidTotal = 0;
 
     for (const record of records) {
-      const effectiveSessions = record.totalSessions - record.holidaySessions;
       for (const adj of record.studentAdjustments) {
-        const sessions = Math.max(0, effectiveSessions - adj.absentSessions + adj.extraSessions);
-        const amount = sessions * record.feePerSession;
+        const { sessions, netFeePerSession, amount } = calculateTuition(record, adj);
         if (amount > 0) {
           const isPaid = !!adj.isPaid;
           rows.push({
@@ -204,6 +217,7 @@ const getRevenueReport = async (req, res) => {
             studentId: adj.student?._id || adj.student,
             sessions,
             feePerSession: record.feePerSession,
+            netFeePerSession,
             amount,
             isPaid,
             paidAt: adj.paidAt,

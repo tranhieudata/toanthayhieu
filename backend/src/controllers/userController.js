@@ -6,6 +6,7 @@ const ClassEnrollment = require('../models/ClassEnrollment');
 const mongoose = require('mongoose');
 const { Profile } = require('../models/Community');
 const { ensureProfile } = require('../services/community');
+const { isValidTuitionDiscount, invalidDiscountMessage } = require('../services/tuitionAmounts');
 
 const getVietnamTodayRange = () => {
   const now = new Date();
@@ -182,8 +183,11 @@ const getAdminStats = async (req, res) => {
 // POST /api/users (admin - tạo học sinh)
 const createStudent = async (req, res) => {
   try {
-    const { name, email } = req.body;
+    const { name, email, tuitionDiscount } = req.body;
     if (!name || !name.trim()) return res.status(400).json({ message: 'Vui lòng nhập tên học sinh' });
+    if (tuitionDiscount !== undefined && !isValidTuitionDiscount(tuitionDiscount)) {
+      return res.status(400).json({ message: invalidDiscountMessage });
+    }
 
     const DEFAULT_PASSWORD = 'toanthayhieu@123';
 
@@ -214,10 +218,10 @@ const createStudent = async (req, res) => {
     }
 
     const hashed = await bcrypt.hash(DEFAULT_PASSWORD, 12);
-    const user = await User.create({ name: name.trim(), email: finalEmail, password: hashed, role: 'student' });
+    const user = await User.create({ name: name.trim(), email: finalEmail, password: hashed, role: 'student', tuitionDiscount });
 
     res.status(201).json({
-      user: { _id: user._id, name: user.name, email: user.email, role: user.role, isActive: user.isActive, createdAt: user.createdAt },
+      user: { _id: user._id, name: user.name, email: user.email, role: user.role, isActive: user.isActive, createdAt: user.createdAt, tuitionDiscount: user.tuitionDiscount },
       defaultPassword: DEFAULT_PASSWORD,
     });
   } catch (err) {
@@ -227,8 +231,13 @@ const createStudent = async (req, res) => {
 
 const updateStudentProfile = async (req, res) => {
   try {
-    const { name, email, isActive } = req.body;
+    const { name, email, isActive, tuitionDiscount } = req.body;
     const $set = {};
+
+    if (tuitionDiscount !== undefined) {
+      if (!isValidTuitionDiscount(tuitionDiscount)) return res.status(400).json({ message: invalidDiscountMessage });
+      $set.tuitionDiscount = tuitionDiscount;
+    }
 
     if (name !== undefined) {
       if (!String(name).trim()) return res.status(400).json({ message: 'Vui lòng nhập tên học sinh' });
@@ -247,7 +256,9 @@ const updateStudentProfile = async (req, res) => {
       $set.isActive = Boolean(isActive);
     }
 
-    const user = await User.findByIdAndUpdate(req.params.id, { $set }, { new: true, runValidators: true });
+    const filter = { _id: req.params.id };
+    if (tuitionDiscount !== undefined) filter.role = 'student';
+    const user = await User.findOneAndUpdate(filter, { $set }, { new: true, runValidators: true });
     if (!user) return res.status(404).json({ message: 'Không tìm thấy học sinh' });
     res.json(user);
   } catch (err) {

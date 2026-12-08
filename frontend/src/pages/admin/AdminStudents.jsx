@@ -2,9 +2,52 @@ import { useEffect, useState } from 'react';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
 import StudentEnergyEditor from '../../components/StudentEnergyEditor';
+import { parseDiscountValue } from '../../utils/tuitionDiscount';
 import { FiSearch, FiTrash2, FiPlus, FiX, FiCopy, FiUser, FiEdit2, FiRefreshCw } from 'react-icons/fi';
 
 const DEFAULT_PASSWORD = 'toanthayhieu@123';
+const EMPTY_DISCOUNT = { discountType: 'fixed', discountValue: '' };
+const discountNumber = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 20 });
+
+function sameDiscount(saved, submitted) {
+  return saved?.discountType === submitted.discountType && saved?.discountValue === submitted.discountValue;
+}
+
+function TuitionDiscountInput({ discount, onChange }) {
+  const isPercent = discount.discountType === 'percent';
+  const isInvalid = parseDiscountValue(discount.discountType, discount.discountValue) === null;
+  return (
+    <fieldset>
+      <legend className="block text-sm font-medium text-gray-700 mb-1">Giảm học phí mỗi buổi</legend>
+      <div className="flex gap-2">
+        <input
+          type="text"
+          inputMode={isPercent ? 'decimal' : 'numeric'}
+          placeholder={isPercent ? 'Ví dụ 12,5' : 'Ví dụ 20.000'}
+          aria-label="Mức giảm mỗi buổi"
+          aria-invalid={isInvalid}
+          className="min-w-0 flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          value={discount.discountValue}
+          onChange={(e) => onChange({ ...discount, discountValue: e.target.value })}
+        />
+        <select
+          aria-label="Đơn vị giảm học phí"
+          className="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          value={discount.discountType}
+          onChange={(e) => onChange({ ...discount, discountType: e.target.value })}
+        >
+          <option value="fixed">Đồng (₫)</option>
+          <option value="percent">Phần trăm (%)</option>
+        </select>
+      </div>
+      {isInvalid ? (
+        <p className="mt-1 text-xs text-red-600">{isPercent ? 'Nhập mức giảm từ 0 đến 100%.' : 'Nhập số đồng nguyên không âm.'}</p>
+      ) : (
+        <p className="mt-1 text-xs text-gray-500">Tự áp dụng khi lập bảng học phí mới. Nhập 0 để bỏ giảm.</p>
+      )}
+    </fieldset>
+  );
+}
 
 function formatLastLogin(value) {
   if (!value) return 'Chưa login';
@@ -43,11 +86,12 @@ export default function AdminStudents() {
   const [showAdd, setShowAdd] = useState(false);
   const [addName, setAddName] = useState('');
   const [addEmail, setAddEmail] = useState('');
+  const [addDiscount, setAddDiscount] = useState(EMPTY_DISCOUNT);
   const [emailEdited, setEmailEdited] = useState(false);
   const [adding, setAdding] = useState(false);
   const [createdInfo, setCreatedInfo] = useState(null); // { email, defaultPassword }
   const [editingUser, setEditingUser] = useState(null);
-  const [editForm, setEditForm] = useState({ name: '', email: '' });
+  const [editForm, setEditForm] = useState({ name: '', email: '', tuitionDiscount: EMPTY_DISCOUNT });
   const [savingEdit, setSavingEdit] = useState(false);
   const [resetInfo, setResetInfo] = useState(null);
   const [energyStudent, setEnergyStudent] = useState(null);
@@ -70,6 +114,7 @@ export default function AdminStudents() {
   const openAddModal = () => {
     setAddName('');
     setAddEmail('');
+    setAddDiscount(EMPTY_DISCOUNT);
     setEmailEdited(false);
     setCreatedInfo(null);
     setShowAdd(true);
@@ -83,11 +128,22 @@ export default function AdminStudents() {
   const handleAddStudent = async (e) => {
     e.preventDefault();
     if (!addName.trim()) return toast.error('Vui lòng nhập tên');
+    const discountValue = parseDiscountValue(addDiscount.discountType, addDiscount.discountValue);
+    if (discountValue === null) return toast.error('Mức giảm học phí chưa hợp lệ');
+    const tuitionDiscount = { discountType: addDiscount.discountType, discountValue };
     setAdding(true);
     try {
-      const { data } = await api.post('/users', { name: addName.trim(), email: addEmail.trim() || undefined });
+      const { data } = await api.post('/users', {
+        name: addName.trim(),
+        email: addEmail.trim() || undefined,
+        ...(discountValue > 0 ? { tuitionDiscount } : {}),
+      });
       setCreatedInfo({ email: data.user.email, defaultPassword: data.defaultPassword });
-      toast.success(`Đã tạo học sinh: ${data.user.name}`);
+      if (discountValue > 0 && !sameDiscount(data.user.tuitionDiscount, tuitionDiscount)) {
+        toast.error('Đã tạo tài khoản nhưng máy chủ chưa lưu mức giảm học phí.');
+      } else {
+        toast.success(`Đã tạo học sinh: ${data.user.name}`);
+      }
       load();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Lỗi tạo học sinh');
@@ -106,7 +162,11 @@ export default function AdminStudents() {
 
   const openEditModal = (user) => {
     setEditingUser(user);
-    setEditForm({ name: user.name || '', email: user.email || '' });
+    setEditForm({
+      name: user.name || '',
+      email: user.email || '',
+      tuitionDiscount: user.tuitionDiscount || EMPTY_DISCOUNT,
+    });
   };
 
   const handleSaveEdit = async (e) => {
@@ -115,12 +175,25 @@ export default function AdminStudents() {
     if (!editForm.name.trim()) return toast.error('Vui lòng nhập tên học sinh');
     if (!editForm.email.trim()) return toast.error('Vui lòng nhập email');
 
+    const { discountType, discountValue: input } = editForm.tuitionDiscount;
+    const discountValue = parseDiscountValue(discountType, input);
+    if (discountValue === null) return toast.error('Mức giảm học phí chưa hợp lệ');
+    const tuitionDiscount = { discountType, discountValue };
+    const previousDiscount = editingUser.tuitionDiscount || { discountType: 'fixed', discountValue: 0 };
+    const discountChanged = !sameDiscount(previousDiscount, tuitionDiscount);
     setSavingEdit(true);
     try {
-      await api.put(`/users/${editingUser._id}`, {
-        name: editForm.name.trim(),
-        email: editForm.email.trim(),
+      const name = editForm.name.trim();
+      const email = editForm.email.trim();
+      const { data: saved } = await api.put(`/users/${editingUser._id}`, {
+        ...(name !== editingUser.name ? { name } : {}),
+        ...(email !== editingUser.email ? { email } : {}),
+        ...(discountChanged ? { tuitionDiscount } : {}),
       });
+      if (discountChanged && !sameDiscount(saved.tuitionDiscount, tuitionDiscount)) {
+        toast.error('Máy chủ chưa lưu mức giảm học phí.');
+        return;
+      }
       toast.success('Cập nhật học sinh thành công');
       setEditingUser(null);
       load();
@@ -187,7 +260,14 @@ export default function AdminStudents() {
                     ) : (
                       <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-sm font-medium">{u.name?.charAt(0).toUpperCase()}</div>
                     )}
-                    <span className="font-medium text-gray-900">{u.name}</span>
+                    <div>
+                      <span className="font-medium text-gray-900">{u.name}</span>
+                      {u.tuitionDiscount?.discountValue > 0 && (
+                        <div className="text-xs text-gray-500">
+                          Giảm {discountNumber.format(u.tuitionDiscount.discountValue)}{u.tuitionDiscount.discountType === 'percent' ? '%' : ' đ'}/buổi
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </td>
                 <td className="px-4 py-3 text-gray-600">{u.email}</td>
@@ -256,6 +336,10 @@ export default function AdminStudents() {
                   onChange={(e) => setEditForm(f => ({ ...f, email: e.target.value }))}
                 />
               </div>
+              <TuitionDiscountInput
+                discount={editForm.tuitionDiscount}
+                onChange={(tuitionDiscount) => setEditForm(f => ({ ...f, tuitionDiscount }))}
+              />
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" onClick={() => setEditingUser(null)} className="text-sm text-gray-600 hover:text-gray-800 px-4 py-2">Hủy</button>
                 <button type="submit" disabled={savingEdit} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm px-5 py-2 rounded-lg font-medium transition-colors">
@@ -325,7 +409,7 @@ export default function AdminStudents() {
                   </div>
                   <p className="text-xs text-gray-500">Học sinh có thể đổi mật khẩu hoặc liên kết tài khoản Google sau khi đăng nhập.</p>
                   <div className="flex gap-2 justify-end">
-                    <button onClick={() => { setCreatedInfo(null); setAddName(''); setAddEmail(''); setEmailEdited(false); }} className="text-sm text-blue-600 hover:text-blue-800 underline">Thêm học sinh khác</button>
+                    <button onClick={openAddModal} className="text-sm text-blue-600 hover:text-blue-800 underline">Thêm học sinh khác</button>
                     <button onClick={() => setShowAdd(false)} className="bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm px-4 py-2 rounded-lg">Đóng</button>
                   </div>
                 </div>
@@ -355,6 +439,7 @@ export default function AdminStudents() {
                       onChange={(e) => { setAddEmail(e.target.value); setEmailEdited(true); }}
                     />
                   </div>
+                  <TuitionDiscountInput discount={addDiscount} onChange={setAddDiscount} />
                   <div className="bg-yellow-50 border border-yellow-200 rounded-lg px-4 py-3 text-sm text-yellow-800">
                     Mật khẩu mặc định: <strong className="font-mono">{DEFAULT_PASSWORD}</strong>
                   </div>

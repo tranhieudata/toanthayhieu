@@ -67,7 +67,7 @@ const getClassById = async (req, res) => {
     
     // Populate students only for admin
     if (isAdmin) {
-      query = query.populate('students', 'name email avatar');
+      query = query.populate('students', 'name email avatar tuitionDiscount');
     }
 
     const cls = await query;

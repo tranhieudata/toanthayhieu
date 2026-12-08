@@ -5,6 +5,7 @@ const TeachingSession = require('../models/TeachingSession');
 const ExamResult = require('../models/ExamResult');
 const HomeworkSubmission = require('../models/HomeworkSubmission');
 const TuitionRecord = require('../models/TuitionRecord');
+const { calculateTuition } = require('./tuitionAmounts');
 const { TelegramTask } = require('../models/Telegram');
 const { resolveWeeklyPlanLessons } = require('./weeklyPlanLessons');
 const { localTime, weekStart, addDateDays, websiteLink } = require('./telegramApi');
@@ -91,7 +92,7 @@ async function tuitionSummary(now = new Date()) {
   const records = await TuitionRecord.find({ month, year }).populate('class', 'name').lean();
   const unpaid = records.flatMap(record => (record.studentAdjustments || []).filter(student => !student.isPaid).map(student => ({
     className: record.class?.name || 'Lớp học', name: student.studentName || 'Học sinh',
-    amount: Math.max(0, record.totalSessions - record.holidaySessions - student.absentSessions + student.extraSessions) * record.feePerSession,
+    amount: calculateTuition(record, student).amount,
   }))).filter(item => item.amount > 0);
   return `💳 Học phí tháng ${month}/${year}: ${unpaid.length} khoản chưa thanh toán.\n${unpaid.slice(0, 20).map(item => `• ${item.className} · ${item.name}: ${item.amount.toLocaleString('vi-VN')}đ`).join('\n')}${unpaid.length > 20 ? '\nXem thêm trên web.' : ''}`;
 }

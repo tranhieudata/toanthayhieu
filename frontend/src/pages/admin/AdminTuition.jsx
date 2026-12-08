@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import api, { getUploadUrl } from '../../api/axios';
 import toast from 'react-hot-toast';
 import { FiSave, FiSettings, FiDollarSign, FiUsers, FiCalendar, FiInfo, FiPrinter, FiX } from 'react-icons/fi';
@@ -26,19 +27,27 @@ function getEntityId(entity) {
   return entity?._id || entity || '';
 }
 
-function buildStudentAdjustment(student, adjustment = {}, options = {}) {
+function buildStudentAdjustment(student, adjustment, options = {}) {
   const studentId = getEntityId(student);
   if (!studentId) return null;
+  const discount = adjustment || student?.tuitionDiscount;
 
   return {
     student: String(studentId),
-    name: student?.name || adjustment.studentName || '',
-    email: student?.email || adjustment.studentEmail || '',
-    absentSessions: adjustment.absentSessions || 0,
-    extraSessions: adjustment.extraSessions || 0,
-    note: adjustment.note || '',
+    name: student?.name || adjustment?.studentName || '',
+    email: student?.email || adjustment?.studentEmail || '',
+    absentSessions: adjustment?.absentSessions || 0,
+    extraSessions: adjustment?.extraSessions || 0,
+    discountType: discount?.discountType || 'fixed',
+    discountValue: discount?.discountValue || 0,
+    note: adjustment?.note || '',
     isArchivedStudent: !!options.isArchivedStudent,
   };
+}
+
+function formatDiscount({ discountType, discountValue }) {
+  if (!discountValue) return '—';
+  return discountType === 'percent' ? `${discountValue.toLocaleString('vi-VN')}%` : formatVND(discountValue);
 }
 
 export default function AdminTuition() {
@@ -48,6 +57,8 @@ export default function AdminTuition() {
   const [classData, setClassData] = useState(null);
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
+  const recordKey = `${selectedClass}:${year}:${month}`;
+  const [loadedRecordKey, setLoadedRecordKey] = useState(null);
 
   // Fee settings
   const [feePerSession, setFeePerSession] = useState(0);
@@ -81,10 +92,15 @@ export default function AdminTuition() {
   }, []);
 
   // Load class detail + existing tuition record when selection changes
-  const loadRecord = useCallback(async () => {
-    if (!selectedClass) { setClassData(null); return; }
+  const loadRecord = useCallback(async (signal) => {
+    setLoadedRecordKey(null);
+    if (!selectedClass) return;
     try {
-      const { data: cls } = await api.get(`/classes/${selectedClass}`);
+      const [{ data: cls }, { data: record }] = await Promise.all([
+        api.get(`/classes/${selectedClass}`, { signal }),
+        api.get('/tuition', { params: { classId: selectedClass, month, year }, signal }),
+      ]);
+      if (signal.aborted) return;
       setClassData(cls);
       const fee = cls.feePerSession || 0;
       setFeePerSession(fee);
@@ -92,8 +108,6 @@ export default function AdminTuition() {
       const calc = countSessionsInMonth(cls.schedules, month, year);
       setTotalSessions(calc);
 
-      // load existing record
-      const { data: record } = await api.get(`/tuition?classId=${selectedClass}&month=${month}&year=${year}`);
       if (record) {
         setExistingRecordId(record._id);
         setTotalSessions(record.totalSessions);
@@ -120,7 +134,7 @@ export default function AdminTuition() {
         setStudentAdjustments(
           [
             ...(cls.students || [])
-            .map((s) => buildStudentAdjustment(s, adjMap[String(getEntityId(s))] || {}))
+              .map((s) => buildStudentAdjustment(s, adjMap[String(getEntityId(s))]))
               .filter(Boolean),
             ...archivedAdjustments,
           ]
@@ -135,29 +149,34 @@ export default function AdminTuition() {
             .filter(Boolean)
         );
       }
+      setLoadedRecordKey(recordKey);
     } catch (err) {
-      toast.error('Lỗi tải dữ liệu: ' + (err.response?.data?.message || err.message));
+      if (!signal.aborted) toast.error('Lỗi tải dữ liệu: ' + (err.response?.data?.message || err.message));
     }
-  }, [selectedClass, month, year]);
+  }, [selectedClass, month, year, recordKey]);
 
-  useEffect(() => { loadRecord(); }, [loadRecord]);
+  useEffect(() => {
+    const controller = new AbortController();
+    loadRecord(controller.signal);
+    return () => controller.abort();
+  }, [loadRecord]);
 
   const effectiveSessions = Math.max(0, totalSessions - holidaySessions);
 
-  const calcStudentFee = (adj) => {
-    const sessions = Math.max(0, effectiveSessions - adj.absentSessions + adj.extraSessions);
-    return sessions * feePerSession;
+  const calculateStudentTuition = (adj) => {
+    const actualSessions = Math.max(0, effectiveSessions - adj.absentSessions + adj.extraSessions);
+    const value = adj.discountValue;
+    const discount = adj.discountType === 'percent' ? Math.round(feePerSession * value / 100) : value;
+    const fullDiscount = adj.discountType === 'percent' && value === 100;
+    const netFeePerSession = fullDiscount ? 0 : Math.max(0, feePerSession - discount);
+    return { actualSessions, discountPerSession: feePerSession - netFeePerSession, fee: actualSessions * netFeePerSession };
   };
 
-  const totalRevenue = studentAdjustments.reduce((sum, a) => sum + calcStudentFee(a), 0);
+  const totalRevenue = studentAdjustments.reduce((sum, a) => sum + calculateStudentTuition(a).fee, 0);
   const allReceiptBaseFee = effectiveSessions * feePerSession;
 
-  const handleAdjChange = (idx, field, value) => {
-    setStudentAdjustments((prev) => {
-      const next = [...prev];
-      next[idx] = { ...next[idx], [field]: field === 'note' ? value : Math.max(0, Number(value) || 0) };
-      return next;
-    });
+  const handleAdjChange = (idx, changes) => {
+    setStudentAdjustments((prev) => prev.map((adj, index) => index === idx ? { ...adj, ...changes } : adj));
   };
 
   const handleSaveFee = async () => {
@@ -175,7 +194,7 @@ export default function AdminTuition() {
     if (!selectedClass) return toast.error('Chưa chọn lớp');
     setSaving(true);
     try {
-      await api.post('/tuition', {
+      const { data: record } = await api.post('/tuition', {
         classId: selectedClass,
         month,
         year,
@@ -192,8 +211,13 @@ export default function AdminTuition() {
         })),
         note: recordNote,
       });
+      const savedByStudent = new Map(record.studentAdjustments.map(adj => [String(getEntityId(adj.student)), adj]));
+      setStudentAdjustments(previous => previous.map(adj => {
+        const saved = savedByStudent.get(adj.student);
+        return saved ? { ...adj, discountType: saved.discountType, discountValue: saved.discountValue } : adj;
+      }));
+      setExistingRecordId(record._id);
       toast.success('Đã lưu bảng học phí tháng ' + month + '/' + year);
-      await loadRecord();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Lỗi lưu');
     } finally {
@@ -203,7 +227,7 @@ export default function AdminTuition() {
 
   const handlePrintAll = () => {
     if (!studentAdjustments.length) return toast.error('Chưa có học sinh trong lớp');
-    setAllReceiptMode('compact');
+    setAllReceiptMode(studentAdjustments.some((adj) => adj.discountValue > 0) ? 'detail' : 'compact');
     setShowAllReceipt(true);
   };
 
@@ -248,26 +272,26 @@ export default function AdminTuition() {
       <div className="bg-white rounded-xl shadow-sm p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Lớp học</label>
-          <select className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" value={selectedClass} onChange={(e) => setSelectedClass(e.target.value)}>
+          <select className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" disabled={saving} value={selectedClass} onChange={(e) => setSelectedClass(e.target.value)}>
             <option value="">-- Chọn lớp --</option>
             {classes.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
           </select>
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Tháng</label>
-          <select className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+          <select className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" disabled={saving} value={month} onChange={(e) => setMonth(Number(e.target.value))}>
             {MONTH_NAMES.map((m, i) => <option key={i + 1} value={i + 1}>{m}</option>)}
           </select>
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Năm</label>
-          <select className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+          <select className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" disabled={saving} value={year} onChange={(e) => setYear(Number(e.target.value))}>
             {years.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
         </div>
       </div>
 
-      {classData && (
+      {loadedRecordKey === recordKey && classData && (
         
         <>
        
@@ -330,9 +354,9 @@ export default function AdminTuition() {
 
           {/* Per-student table */}
           <div className="bg-white rounded-xl shadow-sm p-6">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h2 className="font-semibold text-gray-800 flex items-center gap-2"><FiUsers /> Học phí từng học sinh</h2>
-              <div className="text-sm text-gray-500 flex items-center gap-1"><FiInfo /> Điều chỉnh vắng / bổ sung riêng cho từng bạn</div>
+              <Link to="/admin/students" className="text-sm text-blue-600 hover:underline">Cài mức giảm trong hồ sơ học sinh</Link>
             </div>
 
             {studentAdjustments.length === 0 ? (
@@ -346,6 +370,7 @@ export default function AdminTuition() {
                       <th className="pb-3 px-4 font-medium text-center w-32">Vắng thêm<br/><span className="text-xs font-normal text-gray-400">(buổi)</span></th>
                       <th className="pb-3 px-4 font-medium text-center w-32">Học bù / thêm<br/><span className="text-xs font-normal text-gray-400">(buổi)</span></th>
                       <th className="pb-3 px-4 font-medium text-center w-24">Buổi thực</th>
+                      <th className="pb-3 px-3 font-medium whitespace-nowrap">Giảm mỗi buổi</th>
                       <th className="pb-3 px-4 font-medium text-right w-36">Học phí</th>
                       <th className="pb-3 px-3 font-medium">Ghi chú</th>
                       <th className="pb-3 pl-2 font-medium"></th>
@@ -354,8 +379,7 @@ export default function AdminTuition() {
                   <tbody className="divide-y divide-gray-100">
                    
                     {studentAdjustments.map((adj, idx) => {
-                      const actualSessions = Math.max(0, effectiveSessions - adj.absentSessions + adj.extraSessions);
-                      const fee = actualSessions * feePerSession;
+                      const { actualSessions, discountPerSession, fee } = calculateStudentTuition(adj);
                       const diff = fee - effectiveSessions * feePerSession;
                       return (
                         <tr key={adj.student} className="hover:bg-gray-50">
@@ -367,14 +391,15 @@ export default function AdminTuition() {
                             <div className="text-xs text-gray-400">{adj.email}</div>
                           </td>
                           <td className="py-3 px-4">
-                            <input type="number" min="0" max={effectiveSessions + adj.extraSessions} className="border border-gray-300 rounded px-2 py-1 w-full text-center focus:outline-none focus:ring-2 focus:ring-red-400" value={adj.absentSessions} onChange={(e) => handleAdjChange(idx, 'absentSessions', e.target.value)} />
+                            <input type="number" min="0" max={effectiveSessions + adj.extraSessions} className="border border-gray-300 rounded px-2 py-1 w-full text-center focus:outline-none focus:ring-2 focus:ring-red-400" value={adj.absentSessions} onChange={(e) => handleAdjChange(idx, { absentSessions: Math.max(0, Number(e.target.value) || 0) })} />
                           </td>
                           <td className="py-3 px-4">
-                            <input type="number" min="0" className="border border-gray-300 rounded px-2 py-1 w-full text-center focus:outline-none focus:ring-2 focus:ring-green-400" value={adj.extraSessions} onChange={(e) => handleAdjChange(idx, 'extraSessions', e.target.value)} />
+                            <input type="number" min="0" className="border border-gray-300 rounded px-2 py-1 w-full text-center focus:outline-none focus:ring-2 focus:ring-green-400" value={adj.extraSessions} onChange={(e) => handleAdjChange(idx, { extraSessions: Math.max(0, Number(e.target.value) || 0) })} />
                           </td>
                           <td className="py-3 px-4 text-center">
                             <span className="font-semibold text-gray-800">{actualSessions}</span>
                           </td>
+                          <td className="py-3 px-3 whitespace-nowrap text-gray-600">{formatDiscount(adj)}</td>
                           <td className="py-3 px-4 text-right">
                             <div className="font-bold text-gray-900">{formatVND(fee)}</div>
                             {diff !== 0 && (
@@ -384,12 +409,12 @@ export default function AdminTuition() {
                             )}
                           </td>
                           <td className="py-3 px-3">
-                            <input type="text" className="border border-gray-200 rounded px-2 py-1 w-full text-xs focus:outline-none focus:ring-1 focus:ring-blue-400" placeholder="Ghi chú..." value={adj.note} onChange={(e) => handleAdjChange(idx, 'note', e.target.value)} />
+                            <input type="text" className="border border-gray-200 rounded px-2 py-1 w-full text-xs focus:outline-none focus:ring-1 focus:ring-blue-400" placeholder="Ghi chú..." value={adj.note} onChange={(e) => handleAdjChange(idx, { note: e.target.value })} />
                           </td>
                           <td className="py-3 pl-2">
                             <button
                               title="Xuất phiếu thu"
-                              onClick={() => setReceiptAdj({ ...adj, actualSessions: Math.max(0, effectiveSessions - adj.absentSessions + adj.extraSessions), fee: Math.max(0, effectiveSessions - adj.absentSessions + adj.extraSessions) * feePerSession })}
+                              onClick={() => setReceiptAdj({ ...adj, actualSessions, fee, discountPerSession })}
                               className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 whitespace-nowrap border border-blue-200 hover:border-blue-400 rounded px-2 py-1"
                             ><FiPrinter /> Phiếu thu</button>
                           </td>
@@ -399,9 +424,9 @@ export default function AdminTuition() {
                   </tbody>
                   <tfoot>
                     <tr className="border-t-2 border-gray-300 bg-gray-50">
-                      <td colSpan={4} className="py-3 pr-4 font-semibold text-gray-700 text-right">Tổng thu dự kiến:</td>
+                      <td colSpan={5} className="py-3 pr-4 font-semibold text-gray-700 text-right">Tổng thu dự kiến:</td>
                       <td className="py-3 px-4 text-right font-bold text-green-700 text-base">{formatVND(totalRevenue)}</td>
-                      <td></td>
+                      <td colSpan={2}></td>
                     </tr>
                   </tfoot>
                 </table>
@@ -505,6 +530,15 @@ export default function AdminTuition() {
                         <td className="py-1.5 px-2 border border-gray-200 text-right text-green-600">{formatVND(feePerSession)}</td>
                       </tr>
                     )}
+                    {receiptAdj.discountPerSession > 0 && (
+                      <tr className="text-red-600">
+                        <td className="py-1.5 px-2 border border-gray-200">
+                          Giảm học phí{receiptAdj.discountType === 'percent' ? ` (${formatDiscount(receiptAdj)})` : ''}
+                        </td>
+                        <td className="py-1.5 px-2 border border-gray-200 text-right">{receiptAdj.actualSessions} buổi</td>
+                        <td className="py-1.5 px-2 border border-gray-200 text-right">{formatVND(-receiptAdj.discountPerSession)}</td>
+                      </tr>
+                    )}
                     <tr className="bg-gray-50 font-bold">
                       <td className="py-2 px-2 border border-gray-300" colSpan={2}>TỔNG CỘNG ({receiptAdj.actualSessions} buổi)</td>
                       <td className="py-2 px-2 border border-gray-300 text-right text-green-700 text-base">{formatVND(receiptAdj.fee)}</td>
@@ -588,7 +622,7 @@ export default function AdminTuition() {
                         <td className="py-2 px-3 border border-gray-200">{formatVND(feePerSession)}</td>
                       </tr>
                       <tr className="bg-gray-50">
-                        <td className="py-2 px-3 border border-gray-200 font-semibold">Tổng tiền mỗi học sinh</td>
+                        <td className="py-2 px-3 border border-gray-200 font-semibold">Học phí cơ bản mỗi học sinh</td>
                         <td className="py-2 px-3 border border-gray-200 text-green-700">{formatVND(allReceiptBaseFee)}</td>
                       </tr>
                     </tbody>
@@ -607,8 +641,7 @@ export default function AdminTuition() {
                   </thead>
                   <tbody>
                     {studentAdjustments.map((adj, idx) => {
-                      const actualSessions = Math.max(0, effectiveSessions - adj.absentSessions + adj.extraSessions);
-                      const fee = actualSessions * feePerSession;
+                      const { actualSessions, discountPerSession, fee } = calculateStudentTuition(adj);
                       const detail = [
                         adj.absentSessions > 0 ? `vắng ${adj.absentSessions}` : '',
                         adj.extraSessions > 0 ? `bù +${adj.extraSessions}` : '',
@@ -624,7 +657,10 @@ export default function AdminTuition() {
                             <span className="font-semibold">{actualSessions}</span>
                             {detail && <div className="text-xs text-gray-400">{detail}</div>}
                           </td>
-                          <td className="py-2 px-3 border border-gray-100 text-right font-bold text-green-700">{formatVND(fee)}</td>
+                          <td className="py-2 px-3 border border-gray-100 text-right">
+                            <div className="font-bold text-green-700">{formatVND(fee)}</div>
+                            {discountPerSession > 0 && <div className="text-xs text-gray-500">Giảm {formatVND(discountPerSession)}/buổi</div>}
+                          </td>
                           <td className="py-2 px-3 border border-gray-100 text-xs text-gray-500">{adj.note}</td>
                           <td className="py-2 px-3 border border-gray-100"></td>
                         </tr>

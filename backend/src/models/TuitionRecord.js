@@ -6,6 +6,8 @@ const studentAdjustmentSchema = new mongoose.Schema({
   studentEmail: { type: String, default: '' },
   absentSessions: { type: Number, default: 0, min: 0 },
   extraSessions: { type: Number, default: 0, min: 0 },
+  discountType: { type: String, enum: ['percent', 'fixed'], default: 'fixed' },
+  discountValue: { type: Number, default: 0, min: 0 },
   isPaid: { type: Boolean, default: false },
   paidAt: { type: Date, default: null },
   note: { type: String, default: '' },

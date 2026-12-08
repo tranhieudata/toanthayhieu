@@ -6,6 +6,11 @@ import { FiFilter, FiPrinter, FiTrendingUp } from 'react-icons/fi';
 const MONTHS = Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: `Tháng ${i + 1}` }));
 const CUR_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: 6 }, (_, i) => CUR_YEAR - 3 + i);
+const PAYMENT_LABELS = {
+  all: 'Tổng phải thu',
+  paid: 'Đã thanh toán',
+  unpaid: 'Chưa thanh toán',
+};
 
 function formatVND(n) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(n || 0);
@@ -35,7 +40,7 @@ export default function AdminRevenue() {
   const [toYear, setToYear] = useState(now.getFullYear());
 
   const [rows, setRows] = useState([]);
-  const [total, setTotal] = useState(0);
+  const [paymentFilter, setPaymentFilter] = useState('all');
   const [loading, setLoading] = useState(false);
   const [period, setPeriod] = useState('');
   const [siteSettings, setSiteSettings] = useState({});
@@ -77,11 +82,10 @@ export default function AdminRevenue() {
       return;
     }
     setLoading(true);
-    setPeriod(label);
     try {
       const { data } = await api.get(`/tuition/revenue?fromMonth=${fm}&fromYear=${fy}&toMonth=${tm}&toYear=${ty}`);
       setRows(data.rows || []);
-      setTotal(data.total || 0);
+      setPeriod(label);
       if (!data.rows?.length) toast('Không có dữ liệu trong kỳ này', { icon: 'ℹ️' });
     } catch (err) {
       toast.error(err.response?.data?.message || 'Lỗi tải báo cáo');
@@ -90,8 +94,11 @@ export default function AdminRevenue() {
     }
   };
 
-  // Group by month/year
-  const grouped = rows.reduce((acc, row) => {
+  const paidTotal = rows.reduce((sum, row) => sum + (row.isPaid ? row.amount : 0), 0);
+  const unpaidTotal = rows.reduce((sum, row) => sum + (!row.isPaid ? row.amount : 0), 0);
+  const paymentTotals = { all: paidTotal + unpaidTotal, paid: paidTotal, unpaid: unpaidTotal };
+  const visibleRows = paymentFilter === 'all' ? rows : rows.filter(row => Boolean(row.isPaid) === (paymentFilter === 'paid'));
+  const grouped = visibleRows.reduce((acc, row) => {
     const key = `${row.year}-${String(row.month).padStart(2, '0')}`;
     if (!acc[key]) acc[key] = { month: row.month, year: row.year, rows: [], subtotal: 0, paidSubtotal: 0, unpaidSubtotal: 0 };
     acc[key].rows.push(row);
@@ -104,9 +111,6 @@ export default function AdminRevenue() {
     a.year !== b.year ? a.year - b.year : a.month - b.month
   );
 
-  const paidTotal = rows.reduce((sum, row) => sum + (row.isPaid ? row.amount : 0), 0);
-  const unpaidTotal = rows.reduce((sum, row) => sum + (!row.isPaid ? row.amount : 0), 0);
-
   const togglePayment = async (row, checked) => {
     const key = rowKey(row);
     if ((!row.recordId || !row.adjustmentId) && (!row.month || !row.year || (!row.classId && !row.className) || (!row.studentId && !row.studentName))) {
@@ -115,7 +119,6 @@ export default function AdminRevenue() {
     }
 
     setUpdatingPaymentKey(key);
-    setRows((prev) => prev.map((item) => (rowKey(item) === key ? { ...item, isPaid: checked } : item)));
     try {
       const { data } = await api.patch('/tuition/payment', {
         recordId: row.recordId,
@@ -135,7 +138,6 @@ export default function AdminRevenue() {
       )));
       toast.success(checked ? 'Đã đánh dấu đã thanh toán' : 'Đã chuyển về chưa thanh toán');
     } catch (err) {
-      setRows((prev) => prev.map((item) => (rowKey(item) === key ? { ...item, isPaid: !checked } : item)));
       toast.error(err.response?.data?.message || 'Không cập nhật được trạng thái thanh toán');
     } finally {
       setUpdatingPaymentKey('');
@@ -169,6 +171,7 @@ export default function AdminRevenue() {
   <h3>SỔ DOANH THU BÁN HÀNG HÓA, DỊCH VỤ</h3>
   <p>Mẫu số S1a-HKD</p>
   <p>Kỳ khai: <strong>${period}</strong></p>
+  ${paymentFilter === 'all' ? '' : `<p>${PAYMENT_LABELS[paymentFilter]}</p>`}
 </div>
 ${el.innerHTML}
 </body></html>`);
@@ -283,32 +286,43 @@ ${el.innerHTML}
           <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
             <div>
               <h2 className="font-semibold text-gray-800">{period}</h2>
-              <p className="text-sm text-gray-500">{rows.length} dòng • Tổng: <span className="font-semibold text-green-700">{formatVND(total)}</span></p>
+              <p className="text-sm text-gray-500" aria-live="polite">
+                {paymentFilter === 'all' ? 'Tất cả' : PAYMENT_LABELS[paymentFilter]} · {visibleRows.length} khoản
+              </p>
             </div>
             <button
               onClick={handlePrint}
-              className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
+              disabled={!visibleRows.length}
+              className="flex items-center gap-2 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium"
             >
               <FiPrinter /> In / Xuất PDF
             </button>
           </div>
 
-          <div className="mb-4 grid gap-3 md:grid-cols-3">
-            <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
-              <p className="text-xs font-medium uppercase text-gray-500">Tổng phải thu</p>
-              <p className="mt-1 text-lg font-bold text-gray-900">{formatVND(total)}</p>
-            </div>
-            <div className="rounded-lg border border-green-200 bg-green-50 p-4">
-              <p className="text-xs font-medium uppercase text-green-700">Đã thanh toán</p>
-              <p className="mt-1 text-lg font-bold text-green-700">{formatVND(paidTotal)}</p>
-            </div>
-            <div className="rounded-lg border border-orange-200 bg-orange-50 p-4">
-              <p className="text-xs font-medium uppercase text-orange-700">Chưa thanh toán</p>
-              <p className="mt-1 text-lg font-bold text-orange-700">{formatVND(unpaidTotal)}</p>
-            </div>
+          <div className="mb-4 grid gap-3 md:grid-cols-3" role="group" aria-label="Lọc theo trạng thái thanh toán">
+            {[
+              ['all', 'border-gray-200 bg-gray-50 text-gray-800 hover:border-gray-400'],
+              ['paid', 'border-green-200 bg-green-50 text-green-700 hover:border-green-400'],
+              ['unpaid', 'border-orange-200 bg-orange-50 text-orange-700 hover:border-orange-400'],
+            ].map(([status, colors]) => (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={paymentFilter === status}
+                aria-controls="revenue-payment-list"
+                onClick={() => setPaymentFilter(status)}
+                className={`rounded-lg border p-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${colors} ${paymentFilter === status ? 'ring-2 ring-current' : ''}`}
+              >
+                <span className="block text-xs font-medium uppercase">{PAYMENT_LABELS[status]}</span>
+                <span className="mt-1 block text-lg font-bold">{formatVND(paymentTotals[status])}</span>
+              </button>
+            ))}
           </div>
 
-          <div className="overflow-x-auto">
+          <div id="revenue-payment-list" className="overflow-x-auto">
+            {!visibleRows.length ? (
+              <p className="py-8 text-center text-sm text-gray-500">Không có khoản {PAYMENT_LABELS[paymentFilter].toLowerCase()} trong kỳ này.</p>
+            ) : (
             <div ref={printRef}>
               <table className="w-full text-sm border-collapse">
                 <thead>
@@ -330,15 +344,16 @@ ${el.innerHTML}
                       TỔNG CỘNG
                     </td>
                     <td className="border border-gray-400 py-3 px-3 text-right text-green-700 text-base">
-                      {formatVND(total)}
+                      {formatVND(paymentTotals[paymentFilter])}
                     </td>
                     <td className="border border-gray-400 py-3 px-3 text-center text-xs text-gray-600">
-                      Đã thu: {formatVND(paidTotal)}<br />Còn lại: {formatVND(unpaidTotal)}
+                      Đã thu: {formatVND(paymentFilter === 'unpaid' ? 0 : paidTotal)}<br />Còn lại: {formatVND(paymentFilter === 'paid' ? 0 : unpaidTotal)}
                     </td>
                   </tr>
                 </tfoot>
               </table>
             </div>
+            )}
           </div>
         </div>
       )}
@@ -374,7 +389,7 @@ function MonthGroup({ group, onTogglePayment, updatingPaymentKey }) {
             <span>Thu học phí T{group.month}/{group.year} — {row.className} — </span>
             <span className="font-medium">{row.studentName}</span>
             <span className="text-xs text-gray-400 ml-1.5">
-              ({row.sessions} buổi × {formatVND(row.feePerSession)})
+              ({row.sessions} buổi × {formatVND(row.netFeePerSession ?? row.feePerSession)})
             </span>
           </td>
           <td className="border border-gray-200 py-2 px-3 text-right font-medium text-gray-900">
@@ -385,7 +400,7 @@ function MonthGroup({ group, onTogglePayment, updatingPaymentKey }) {
               <input
                 type="checkbox"
                 checked={!!row.isPaid}
-                disabled={updatingPaymentKey === rowKey(row)}
+                disabled={Boolean(updatingPaymentKey)}
                 onChange={(event) => onTogglePayment(row, event.target.checked)}
                 className="h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
               />
