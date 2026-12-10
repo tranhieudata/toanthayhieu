@@ -15,8 +15,48 @@ export function weekStartFor(key = todayKey()) {
   return addDays(key, -((day + 6) % 7));
 }
 
+export function classTeachingCalendar(classroom, month) {
+  const weekdays = [...new Set((classroom?.schedules || [])
+    .filter(schedule => schedule.dayOfWeek != null && schedule.dayOfWeek !== '')
+    .map(schedule => Number(schedule.dayOfWeek))
+    .filter(day => Number.isInteger(day) && day >= 0 && day <= 6)
+    .map(day => (day + 6) % 7))].sort((a, b) => a - b);
+  const starts = classroom?.startDate?.slice(0, 10);
+  const ends = classroom?.endDate?.slice(0, 10);
+  const weeks = [];
+  if (!weekdays.length) return { weekdays, weeks };
+
+  for (let monday = weekStartFor(`${month}-01`); monday.slice(0, 7) <= month; monday = addDays(monday, 7)) {
+    const dates = weekdays.map(day => {
+      const date = addDays(monday, day);
+      return date.startsWith(month) && (!starts || date >= starts) && (!ends || date <= ends) ? date : null;
+    });
+    if (dates.some(Boolean)) weeks.push(dates);
+  }
+  return { weekdays, weeks };
+}
+
 export const entryKey = entry => `${entry.class?._id || entry.class}:${entry.date}:${entry.startTime}`;
 export const shortDate = key => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
+
+export function classWeekPlanEntries(entries, classId) {
+  return entries.filter(entry => String(entry.class?._id || entry.class) === String(classId)
+    && (entry.lesson || entry.isHoliday || entry.topic?.trim() || entry.note?.trim()))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+}
+
+export const planSessionStart = entry => new Date(`${entry.date}T${entry.startTime}:00+07:00`);
+export const planLessonAutoOpenAt = entry => new Date(planSessionStart(entry).getTime() - 60 * 60 * 1000);
+
+export function upcomingPlannedLessons(entries, now = new Date()) {
+  const byLesson = new Map();
+  for (const entry of entries) {
+    if (entry.lesson && !entry.isHoliday && !byLesson.has(entry.lesson) && planSessionStart(entry) >= now) {
+      byLesson.set(entry.lesson, entry);
+    }
+  }
+  return [...byLesson.values()];
+}
 
 export function teachingSessionLink(entry) {
   const params = new URLSearchParams({ classId: String(entry.class?._id || entry.class), date: entry.date, startTime: entry.startTime, fromSchedule: '1' });

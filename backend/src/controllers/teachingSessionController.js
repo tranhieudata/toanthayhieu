@@ -6,7 +6,7 @@ const Exam = require('../models/Exam');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const crypto = require('crypto');
 const { sessionDayRange } = require('../services/teachingSessionDates');
-const { resolveWeeklyPlanLessons, findWeeklyPlanEntry } = require('../services/weeklyPlanLessons');
+const { findClassTeachingPlans, findWeeklyPlanEntry } = require('../services/weeklyPlanLessons');
 const { writeTeachingSummary } = require('../services/teachingSummary');
 
 function lessonIdOf(session) {
@@ -52,7 +52,7 @@ async function ensureHomeworkPrintShare(homework) {
   const obj = homework.toObject ? homework.toObject() : homework;
   return {
     ...obj,
-    parentPrintUrl: obj.printShareToken ? `/print/homework/${obj.printShareToken}` : '',
+    parentPrintUrl: obj.printShareToken && obj.printShareEnabled !== false ? `/print/homework/${obj.printShareToken}` : '',
   };
 }
 
@@ -275,43 +275,39 @@ const getTeachingSessionById = async (req, res) => {
 
 const getTeachingPlanner = async (req, res) => {
   try {
-    const { classId, lessonId, date, startTime, fromSchedule } = req.query;
+    const { classId, lessonId, date, startTime, sessionId } = req.query;
     if (!classId) return res.status(400).json({ message: 'Thiếu classId' });
 
     const sessionDate = date ? new Date(date) : new Date();
-    sessionDayRange(sessionDate);
-    const isCalendarRequest = fromSchedule === '1' || Boolean(startTime);
-    let calendarEntry = null;
-    if (isCalendarRequest) {
-      const entry = await findWeeklyPlanEntry(classId, sessionDate, startTime);
-      if (entry) [calendarEntry] = await resolveWeeklyPlanLessons([entry]);
-    }
-    if (calendarEntry?.isHoliday) return res.status(400).json({ message: 'Buổi này được đánh dấu nghỉ trong kế hoạch tuần.' });
-    if (calendarEntry && !calendarEntry.lesson) {
-      return res.status(400).json({ message: `Bài dự kiến "${calendarEntry.topic || ''}" chưa liên kết với bài học. Vui lòng chọn bài trong Kế hoạch tuần rồi lưu lại.` });
-    }
-    const requestedLessonId = calendarEntry?.lesson || lessonId;
-    const scheduledSession = await TeachingSession.findOne({ class: classId, date: sessionDayRange(sessionDate), ...(startTime ? { startTime } : {}), ...(!isCalendarRequest && lessonId ? { $or: [{ plannedLesson: lessonId }, { actualLesson: lessonId }] } : {}) }).sort({ startTime: 1, createdAt: -1 });
-    const previousSession = await findPreviousSession(classId, sessionDate);
-    const selectedLessonId = lessonId || lessonIdOf(previousSession);
-    const nextLesson = await findNextLessonForClass(classId, selectedLessonId);
-    const taughtLessonId = scheduledSession && scheduledSession.status !== 'planned' ? lessonIdOf(scheduledSession) : null;
-    const plannerLessonId = (isCalendarRequest ? taughtLessonId || requestedLessonId : lessonId) || lessonIdOf(scheduledSession) || (isCalendarRequest ? null : nextLesson?._id);
-    const matchingSession = scheduledSession && String(lessonIdOf(scheduledSession) || '') === String(plannerLessonId || '') ? scheduledSession : null;
-    const [materials, currentSession] = await Promise.all([
-      loadLessonMaterials({ lessonId: plannerLessonId, classId, createdBy: req.user._id }),
-      matchingSession || findCurrentSession(classId, plannerLessonId, sessionDate, startTime),
+    const day = sessionDayRange(sessionDate);
+    const { calendarEntry, previousPlan, slots } = await findClassTeachingPlans(classId, sessionDate, startTime);
+    const slotTime = startTime || calendarEntry?.startTime;
+    const sessionFilter = { class: classId, date: day };
+    if (sessionId) sessionFilter._id = sessionId;
+    else if (slotTime) sessionFilter.startTime = slotTime;
+    else if (lessonId) Object.assign(sessionFilter, lessonSessionFilter(classId, lessonId));
+
+    const [scheduledSession, previousSession] = await Promise.all([
+      TeachingSession.findOne(sessionFilter).sort({ startTime: 1, createdAt: -1 }),
+      findPreviousSession(classId, day.$gte),
     ]);
-    const populatedCurrentSession = currentSession
-      ? await populateTeachingSession(TeachingSession.findById(currentSession._id))
-      : null;
+    const recordedLessonId = lessonIdOf(scheduledSession);
+    const plannerLessonId = calendarEntry?.isHoliday ? null
+      : scheduledSession && (sessionId || scheduledSession.status !== 'planned') ? recordedLessonId
+        : calendarEntry?.lesson || recordedLessonId || (!calendarEntry ? lessonId : null);
+    const matchingSession = scheduledSession && String(recordedLessonId || '') === String(plannerLessonId || '') ? scheduledSession : null;
+    const [materials, populatedCurrentSession] = await Promise.all([
+      loadLessonMaterials({ lessonId: plannerLessonId, classId, createdBy: req.user._id }),
+      matchingSession ? populateTeachingSession(TeachingSession.findById(matchingSession._id)) : null,
+    ]);
 
     res.json({
       previousSession,
       currentSession: populatedCurrentSession,
-      suggestedLesson: nextLesson,
       lesson: materials.lesson,
       calendarEntry,
+      previousPlan,
+      slots,
       homeworks: materials.homeworks,
       exams: materials.exams,
       printablePdfs: buildPrintablePdfs({
@@ -426,7 +422,7 @@ const deleteTeachingSession = async (req, res) => {
 
 const generateParentSummary = async (req, res) => {
   try {
-    const { lessonId, classId, homeworkLinks = [], date, startTime } = req.body;
+    const { lessonId, classId, date, startTime, homeworkLinks } = req.body;
     if (!lessonId || !classId) return res.status(400).json({ message: 'Thiếu lớp hoặc bài học' });
 
     const [lesson, cls] = await Promise.all([
@@ -438,7 +434,7 @@ const generateParentSummary = async (req, res) => {
     const planningEntry = date && startTime ? await findWeeklyPlanEntry(classId, date, startTime) : null;
     if (planningEntry?.isHoliday) return res.status(400).json({ message: 'Buổi này được đánh dấu nghỉ trong kế hoạch tuần.' });
     res.json(await writeTeachingSummary({
-      lesson, cls, homeworkLinks, planningTopic: planningEntry?.topic, planningNote: planningEntry?.note, allowFallback: true,
+      lesson, cls, date, homeworkLinks, planningTopic: planningEntry?.topic, planningNote: planningEntry?.note, allowFallback: true,
     }));
   } catch (err) {
     res.status(400).json({ message: err.message });

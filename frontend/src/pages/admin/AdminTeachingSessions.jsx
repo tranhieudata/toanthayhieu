@@ -1,56 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api, { getUploadUrl } from '../../api/axios';
+import TeachingDatePicker from '../../components/TeachingDatePicker';
+import { classTeachingCalendar, todayKey } from '../../utils/weeklyTeachingPlan';
 import toast from 'react-hot-toast';
 import {
   FiBookOpen,
   FiCalendar,
-  FiCheckSquare,
-  FiClock,
   FiCopy,
   FiDownload,
   FiEdit2,
   FiFileText,
-  FiPlus,
   FiRefreshCw,
   FiSave,
-  FiSquare,
   FiZap,
 } from 'react-icons/fi';
 
-const todayInputValue = () => {
-  const now = new Date();
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-};
+const toDateInputValue = date => new Date(date).toISOString().slice(0, 10);
 
-const toDateInputValue = (date) => {
-  const value = new Date(date);
-  const pad = (item) => String(item).padStart(2, '0');
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
-};
-
-function nextScheduledDateForClass(cls, afterDate = new Date(), includeSameDay = false) {
-  const days = (cls?.schedules || [])
-    .map((schedule) => Number(schedule.dayOfWeek))
-    .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6);
-  if (!days.length) return null;
-
-  const start = new Date(afterDate);
-  start.setHours(0, 0, 0, 0);
-
-  for (let offset = includeSameDay ? 0 : 1; offset <= 14; offset += 1) {
-    const candidate = new Date(start);
-    candidate.setDate(start.getDate() + offset);
-    if (days.includes(candidate.getDay())) return candidate;
-  }
-
-  return null;
-}
-
-function classHasScheduleToday(cls) {
-  const today = new Date().getDay();
-  return (cls?.schedules || []).some((schedule) => Number(schedule.dayOfWeek) === today);
+function classHasScheduleOn(cls, date) {
+  return classTeachingCalendar(cls, date.slice(0, 7)).weeks.some(week => week.includes(date));
 }
 
 const statusOptions = [
@@ -71,7 +40,7 @@ const statusClass = {
 
 function formatDate(date) {
   if (!date) return '';
-  return new Date(date).toLocaleDateString('vi-VN');
+  return new Date(date).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 }
 
 function sortSessionsByTeachingDate(items = []) {
@@ -120,56 +89,42 @@ function PdfLinks({ files }) {
 }
 
 function parentShareUrl(homework) {
+  if (homework?.printShareEnabled === false) return '';
   const path = homework?.parentPrintUrl || (homework?.printShareToken ? `/print/homework/${homework.printShareToken}` : '');
   if (!path) return '';
   return `${window.location.origin}${path}`;
 }
 
-function examPackageToHomeworkText(paper) {
-  if (!paper) return '';
-  const mc = (paper.questions?.multipleChoice || []).map((q, index) => {
-    const options = ['A', 'B', 'C', 'D'].map(key => `${key}. ${q.options?.[key] || ''}`).join('\n');
-    return `Câu ${q.number || index + 1}. ${q.question || ''}\n${options}`;
-  });
-  const essay = (paper.questions?.essay || []).map((q, index) => `Bài ${index + 1}. ${q.question || ''}`);
-  return [
-    paper.title || '',
-    mc.length ? `I. Phần trắc nghiệm\n${mc.join('\n\n')}` : '',
-    essay.length ? `II. Phần tự luận\n${essay.join('\n\n')}` : '',
-  ].filter(Boolean).join('\n\n');
-}
-
-function examPackageToAnswerKey(paper) {
-  if (!paper) return '';
-  const mc = (paper.questions?.multipleChoice || []).map((q, index) => {
-    const explanation = q.explanation ? ` - ${q.explanation}` : '';
-    return `Câu ${q.number || index + 1}: ${q.answer || ''}${explanation}`;
-  });
-  const essay = (paper.questions?.essay || []).map((q, index) => `Bài ${index + 1}: ${q.solution || ''}`);
-  return [...mc, ...essay].filter(Boolean).join('\n');
-}
-
-function examMaxScore(exam) {
-  const fromPackage = exam?.examPackage?.totals?.totalPoints;
-  if (fromPackage) return Number(fromPackage) || 10;
-  const fromLevels = (exam?.levels || []).reduce((sum, level) => sum + (Number(level.totalPoints) || 0), 0);
-  return fromLevels || 10;
+function TeachingPlanCard({ title, plan, empty }) {
+  return (
+    <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+      <h2 className="font-semibold text-gray-900">{title}</h2>
+      {plan ? (
+        <>
+          <p className="mt-1 text-xs text-gray-500">{formatDate(plan.date)} · {plan.startTime}–{plan.endTime}</p>
+          <p className="mt-2 text-sm font-medium text-gray-800">{plan.isHoliday ? 'Nghỉ' : plan.topic || 'Chưa có bài dự kiến'}</p>
+          {plan.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700">{plan.note}</p>}
+        </>
+      ) : <p className="mt-2 text-sm text-gray-500">{empty}</p>}
+    </section>
+  );
 }
 
 export default function AdminTeachingSessions() {
   const [searchParams] = useSearchParams();
   const initialClassId = searchParams.get('classId') || '';
-  const initialDate = searchParams.get('date') || '';
+  const dateParam = searchParams.get('date') || '';
+  const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && Number.isFinite(new Date(dateParam).getTime()) ? dateParam : '';
   const [sessionStartTime, setSessionStartTime] = useState(searchParams.get('startTime') || '');
+  const [journalSessionId, setJournalSessionId] = useState('');
   const routeKey = searchParams.toString();
-  const fromSchedule = searchParams.get('fromSchedule') === '1';
   const [loadedClassId, setLoadedClassId] = useState('');
   const [classes, setClasses] = useState([]);
   const [selectedClassId, setSelectedClassId] = useState(initialClassId);
-  const [classLessons, setClassLessons] = useState([]);
-  const [selectedLessonId, setSelectedLessonId] = useState(searchParams.get('lessonId') || '');
-  const [sessionDate, setSessionDate] = useState(/^\d{4}-\d{2}-\d{2}$/.test(initialDate) && Number.isFinite(new Date(initialDate).getTime()) ? initialDate : todayInputValue());
+  const [sessionDate, setSessionDate] = useState(initialDate);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [planner, setPlanner] = useState(null);
+  const [availableSlots, setAvailableSlots] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [currentSession, setCurrentSession] = useState(null);
   const [loadingPlanner, setLoadingPlanner] = useState(false);
@@ -177,15 +132,12 @@ export default function AdminTeachingSessions() {
   const [generatingSummary, setGeneratingSummary] = useState(false);
   const [form, setForm] = useState({ status: 'planned', summary: '', teacherNote: '' });
   const plannerRequestRef = useRef(0);
-  const examBank = [];
-  const attachingHomework = false;
-  const attachForm = { examId: '', title: '', dueDate: '' };
-  const setAttachForm = () => {};
-  const attachHomeworkFromExam = () => {};
-
-  const selectedLesson = useMemo(() => {
-    return classLessons.find((lesson) => lesson._id === selectedLessonId) || (planner?.lesson?._id === selectedLessonId ? planner.lesson : null);
-  }, [planner?.lesson, classLessons, selectedLessonId]);
+  const selectedClass = classes.find(cls => cls._id === selectedClassId);
+  const selectedLesson = planner?.lesson;
+  const selectedLessonId = selectedLesson?._id;
+  const selectedSlot = planner?.calendarEntry;
+  const activeStartTime = sessionStartTime || selectedSlot?.startTime || '';
+  const canEditSession = Boolean(selectedLessonId && !loadingPlanner && loadedClassId === selectedClassId);
 
   const journalDays = useMemo(() => {
     const groups = new Map();
@@ -201,9 +153,11 @@ export default function AdminTeachingSessions() {
     ++plannerRequestRef.current;
     setLoadedClassId('');
     setSelectedClassId(initialClassId);
-    setSelectedLessonId(searchParams.get('lessonId') || '');
-    setSessionDate(initialDate || todayInputValue());
+    setAvailableSlots([]);
+    setSessionDate(initialDate);
+    setDatePickerOpen(false);
     setSessionStartTime(searchParams.get('startTime') || '');
+    setJournalSessionId('');
   }, [routeKey]);
 
   useEffect(() => {
@@ -212,10 +166,17 @@ export default function AdminTeachingSessions() {
       if (!active) return;
       const items = data || [];
       setClasses(items);
-      if (initialClassId) {
-        if (!items.some(item => item._id === initialClassId)) toast.error('Không tìm thấy lớp trong lịch đã chọn');
-      } else {
-        setSelectedClassId(current => current || items.find(classHasScheduleToday)?._id || items[0]?._id || '');
+      const today = todayKey();
+      const defaultClass = initialClassId
+        ? items.find(item => item._id === initialClassId)
+        : items.find(item => classHasScheduleOn(item, today)) || items[0];
+      if (initialClassId && !defaultClass) toast.error('Không tìm thấy lớp trong lịch đã chọn');
+      if (!defaultClass) return;
+      setSelectedClassId(current => current || defaultClass._id);
+      if (!initialDate) {
+        const hasClassToday = classHasScheduleOn(defaultClass, today);
+        setSessionDate(hasClassToday ? today : '');
+        setDatePickerOpen(!hasClassToday);
       }
     }).catch(() => { if (active) toast.error('Không tải được danh sách lớp'); });
     return () => { active = false; };
@@ -225,7 +186,6 @@ export default function AdminTeachingSessions() {
     let active = true;
     ++plannerRequestRef.current;
     setLoadedClassId('');
-    setClassLessons([]);
     setPlanner(null);
     setCurrentSession(null);
     setSessions([]);
@@ -233,32 +193,12 @@ export default function AdminTeachingSessions() {
     if (!selectedClassId) return undefined;
     const load = async () => {
       try {
-        const { data: detail } = await api.get(`/classes/${selectedClassId}`);
+        const { data } = await api.get('/teaching-sessions', { params: { classId: selectedClassId } });
         if (!active) return;
-        const [results, sessionResponse] = await Promise.all([
-          Promise.all((detail.courses || []).map(course => api.get('/lessons', { params: { course: course._id || course } }))),
-          api.get('/teaching-sessions', { params: { classId: selectedClassId } }),
-        ]);
-        if (!active) return;
-        const byId = new Map();
-        results.flatMap(res => res.data || []).forEach(lesson => { if (lesson?._id) byId.set(lesson._id, lesson); });
-        setClassLessons([...byId.values()]);
-        const sortedSessions = sortSessionsByTeachingDate(sessionResponse.data || []);
-        setSessions(sortedSessions);
-        if (!(initialDate && selectedClassId === initialClassId)) {
-          const upcomingPlan = [...sortedSessions].reverse().find(session => session.status === 'planned' && toDateInputValue(session.date) >= todayInputValue());
-          if (upcomingPlan) {
-            setSessionDate(toDateInputValue(upcomingPlan.date));
-            setSelectedLessonId(getSessionLessonId(upcomingPlan));
-            setSessionStartTime(upcomingPlan.startTime || '');
-          } else {
-            const nextDate = nextScheduledDateForClass(detail, sortedSessions[0]?.date || new Date(), !sortedSessions.length);
-            if (nextDate) setSessionDate(toDateInputValue(nextDate));
-          }
-        }
+        setSessions(sortSessionsByTeachingDate(data || []));
         setLoadedClassId(selectedClassId);
       } catch (error) {
-        if (active) toast.error(error.response?.data?.message || 'Không tải được bài học của lớp');
+        if (active) toast.error(error.response?.data?.message || 'Không tải được nhật ký của lớp');
       }
     };
     load();
@@ -276,7 +216,7 @@ export default function AdminTeachingSessions() {
   };
 
   const loadPlanner = async () => {
-    if (!selectedClassId || loadedClassId !== selectedClassId) return;
+    if (!sessionDate || !selectedClassId || loadedClassId !== selectedClassId) return;
     const requestId = ++plannerRequestRef.current;
     setLoadingPlanner(true);
     setPlanner(null);
@@ -284,16 +224,18 @@ export default function AdminTeachingSessions() {
     setForm({ status: 'planned', summary: '', teacherNote: '' });
     try {
       const params = { classId: selectedClassId, date: sessionDate };
-      if (fromSchedule && selectedClassId === initialClassId && sessionDate === initialDate) params.fromSchedule = '1';
       if (sessionStartTime) params.startTime = sessionStartTime;
-      if (selectedLessonId) params.lessonId = selectedLessonId;
+      if (journalSessionId) params.sessionId = journalSessionId;
+      if (selectedClassId === initialClassId && sessionDate === initialDate && searchParams.has('lessonId')) {
+        params.lessonId = searchParams.get('lessonId');
+      }
       const { data } = await api.get('/teaching-sessions/planner', { params });
       const classHomeworks = (data.homeworks || []).filter((homework) => {
         const homeworkClassId = homework.class?._id || homework.class;
         return !homeworkClassId || String(homeworkClassId) === String(selectedClassId);
       });
       const homeworks = await Promise.all(classHomeworks.map(async (homework) => {
-        if (parentShareUrl(homework)) return homework;
+        if (homework.printShareEnabled === false || parentShareUrl(homework)) return homework;
         try {
           const detail = await api.get(`/homeworks/${homework._id}`);
           return { ...homework, ...detail.data };
@@ -303,8 +245,7 @@ export default function AdminTeachingSessions() {
       }));
       if (requestId !== plannerRequestRef.current) return;
       setPlanner({ ...data, homeworks });
-      const resolvedLessonId = data.lesson?._id || '';
-      if (resolvedLessonId !== selectedLessonId) setSelectedLessonId(resolvedLessonId);
+      setAvailableSlots(data.slots || []);
       setCurrentSession(data.currentSession || null);
       setForm({
         status: data.currentSession?.status || 'planned',
@@ -324,43 +265,47 @@ export default function AdminTeachingSessions() {
     loadPlanner();
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => { ++plannerRequestRef.current; };
-  }, [loadedClassId, selectedClassId, selectedLessonId, sessionDate, sessionStartTime, routeKey]);
+  }, [loadedClassId, selectedClassId, sessionDate, sessionStartTime, journalSessionId, routeKey]);
+
+  const selectSlot = (date, startTime = '', sessionId = '') => {
+    if (date === sessionDate && startTime === sessionStartTime && sessionId === journalSessionId) return;
+    ++plannerRequestRef.current;
+    setPlanner(null);
+    if (date !== sessionDate) setAvailableSlots([]);
+    setSessionDate(date);
+    setSessionStartTime(startTime);
+    setJournalSessionId(sessionId);
+    if (!date) {
+      setCurrentSession(null);
+      setForm({ status: 'planned', summary: '', teacherNote: '' });
+      setLoadingPlanner(false);
+    }
+  };
 
   const generateSummaryWithGemini = async () => {
-    const lessonId = selectedLessonId || planner?.lesson?._id || planner?.suggestedLesson?._id;
-    const summaryClassId = selectedClassId;
-    const summaryLessonId = lessonId;
-    if (!selectedClassId) return toast.error('Chọn lớp trước');
-    if (!lessonId) return toast.error('Chọn bài học trước');
-
-    const homeworkLinks = (planner?.homeworks || [])
-      .map((homework) => ({
-        title: homework.title,
-        url: parentShareUrl(homework),
-      }))
-      .filter((item) => item.url);
-
+    if (!canEditSession) return;
+    const requestId = plannerRequestRef.current;
     setGeneratingSummary(true);
     try {
       const { data } = await api.post('/teaching-sessions/parent-summary', {
-        classId: summaryClassId,
-        lessonId: summaryLessonId,
-        homeworkLinks,
+        classId: selectedClassId,
+        lessonId: selectedLessonId,
         date: sessionDate,
-        startTime: currentSession?.startTime || sessionStartTime,
+        startTime: selectedSlot?.startTime || currentSession?.startTime || sessionStartTime,
+        homeworkLinks: planner.homeworks.map(parentShareUrl).filter(Boolean),
       });
-      if (summaryClassId !== selectedClassId || summaryLessonId !== (selectedLessonId || planner?.lesson?._id || planner?.suggestedLesson?._id)) return;
+      if (requestId !== plannerRequestRef.current) return;
       setForm((prev) => ({ ...prev, summary: data.summary || prev.summary }));
       toast.success(data.source === 'fallback' ? 'Đã tạo tóm tắt dự phòng, Gemini đang lỗi hoặc chưa cấu hình' : 'Đã tạo tóm tắt gửi phụ huynh');
     } catch (err) {
-      toast.error(err.response?.data?.message || err.message || 'Không tạo được tóm tắt bằng Gemini');
+      if (requestId === plannerRequestRef.current) toast.error(err.response?.data?.message || err.message || 'Không tạo được tóm tắt bằng Gemini');
     } finally {
       setGeneratingSummary(false);
     }
   };
 
   const copyParentSummary = async () => {
-    const text = form.summary?.trim();
+    const text = form.summary?.trim().replace(/^\/print\/homework\/\S+$/gm, path => `${window.location.origin}${path}`);
     if (!text) return toast.error('Chưa có nội dung tóm tắt để copy');
     try {
       await navigator.clipboard?.writeText(text);
@@ -371,18 +316,17 @@ export default function AdminTeachingSessions() {
   };
 
   const saveSession = async () => {
-    if (loadingPlanner || loadedClassId !== selectedClassId) return;
-    if (!selectedClassId) return toast.error('Chọn lớp trước');
-    if (!selectedLessonId) return toast.error('Chọn bài học trước');
+    if (!canEditSession) return;
 
+    const requestId = plannerRequestRef.current;
     setSaving(true);
     try {
       const payload = {
         class: selectedClassId,
         date: sessionDate,
-        startTime: currentSession?.startTime || sessionStartTime,
-        endTime: currentSession?.endTime || '',
-        plannedLesson: selectedLessonId,
+        startTime: currentSession?.startTime || selectedSlot?.startTime || sessionStartTime,
+        endTime: currentSession?.endTime || selectedSlot?.endTime || '',
+        plannedLesson: selectedSlot?.lesson || getSessionLessonId(currentSession) || selectedLessonId,
         actualLesson: selectedLessonId,
         status: form.status,
         ...(!currentSession || form.summary !== (currentSession.summary || '') ? { summary: form.summary } : {}),
@@ -393,12 +337,13 @@ export default function AdminTeachingSessions() {
       const { data } = currentSession?._id
         ? await api.put(`/teaching-sessions/${currentSession._id}`, payload)
         : await api.post('/teaching-sessions', payload);
+      if (requestId !== plannerRequestRef.current) return;
       setCurrentSession(data || null);
       setSessions((prev) => upsertSession(prev, data));
       toast.success('Đã lưu buổi dạy');
       await loadSessions();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Không lưu được buổi dạy');
+      if (requestId === plannerRequestRef.current) toast.error(err.response?.data?.message || 'Không lưu được buổi dạy');
     } finally {
       setSaving(false);
     }
@@ -412,84 +357,70 @@ export default function AdminTeachingSessions() {
             <FiBookOpen className="text-blue-600" /> Buổi dạy
           </h1>
           <p className="mt-1 text-sm text-gray-500">
-            Chọn lớp, xem buổi trước, gom bài học và bài tập về nhà vào một nơi.
+            Chọn lớp và ngày để xem kế hoạch dạy.
           </p>
         </div>
-        <button type="button" onClick={loadPlanner} disabled={loadingPlanner} className="btn-secondary flex items-center justify-center gap-2">
+        <button type="button" onClick={loadPlanner} disabled={loadingPlanner || !sessionDate || loadedClassId !== selectedClassId} className="btn-secondary flex items-center justify-center gap-2">
           <FiRefreshCw className={loadingPlanner ? 'animate-spin' : ''} /> Tải lại
         </button>
       </div>
 
-      <div className="grid gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm lg:grid-cols-3">
+      <div className={`grid gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm ${availableSlots.length > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         <div>
-          <label className="mb-1 block text-xs font-medium text-gray-500">Lớp dạy</label>
-          <select className="input-field" value={selectedClassId} onChange={(event) => { ++plannerRequestRef.current; setSelectedClassId(event.target.value); setSelectedLessonId(''); setSessionStartTime(''); setLoadedClassId(''); }}>
+          <label htmlFor="teaching-class" className="mb-1 block text-xs font-medium text-gray-500">Lớp dạy</label>
+          <select id="teaching-class" className="input-field" value={selectedClassId} onChange={(event) => {
+            selectSlot('');
+            setSelectedClassId(event.target.value);
+            setLoadedClassId('');
+            setDatePickerOpen(true);
+          }}>
             {classes.map((cls) => <option key={cls._id} value={cls._id}>{cls.name}</option>)}
           </select>
         </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-gray-500">Ngày dạy</label>
-          <input type="date" className="input-field" value={sessionDate} onChange={(event) => { setSessionDate(event.target.value); setSessionStartTime(''); }} />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-gray-500">Bài học hôm nay</label>
-          <select
-            className="input-field"
-            value={selectedLessonId}
-            onChange={(event) => {
-              setSelectedLessonId(event.target.value);
-              setCurrentSession(null);
-              setForm({ status: 'planned', summary: '', teacherNote: '' });
-            }}
-          >
-            <option value="">Để hệ thống gợi ý</option>
-            {selectedLessonId && !classLessons.some(lesson => lesson._id === selectedLessonId) && <option value={selectedLessonId}>{planner?.lesson?.title || 'Đang tải bài học đã chọn...'}</option>}
-            {classLessons.map((lesson) => (
-              <option key={lesson._id} value={lesson._id}>
-                {lesson.order ? `${lesson.order}. ` : ''}{lesson.title}
-              </option>
-            ))}
+        <TeachingDatePicker classroom={selectedClass} date={sessionDate} open={datePickerOpen}
+          onOpenChange={setDatePickerOpen} onSelect={selectSlot} />
+        {availableSlots.length > 1 && <div>
+          <label htmlFor="teaching-slot" className="mb-1 block text-xs font-medium text-gray-500">Giờ dạy</label>
+          <select id="teaching-slot" className="input-field" value={availableSlots.some(slot => slot.startTime === activeStartTime) ? activeStartTime : ''} onChange={event => selectSlot(sessionDate, event.target.value)}>
+            <option value="" disabled>Chọn giờ dạy</option>
+            {availableSlots.map(slot => <option key={slot.startTime} value={slot.startTime}>{slot.startTime}–{slot.endTime}{slot.isHoliday ? ' · Nghỉ' : ''}</option>)}
           </select>
-        </div>
+        </div>}
       </div>
 
-      {(currentSession?.planningNote || planner?.calendarEntry?.note) && <div className="rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900"><p className="font-semibold">Chuẩn bị theo kế hoạch tuần</p><p className="mt-1 whitespace-pre-wrap">{currentSession?.planningNote || planner.calendarEntry.note}</p></div>}
+      {loadingPlanner && <p role="status" className="text-sm text-gray-500">Đang tải kế hoạch dạy…</p>}
+      {planner && <div className="grid gap-4 sm:grid-cols-2">
+        <TeachingPlanCard title="Kế hoạch buổi trước" plan={planner.previousPlan} empty="Chưa có kế hoạch buổi trước cho lớp này." />
+        <TeachingPlanCard title="Kế hoạch buổi đã chọn" plan={selectedSlot} empty="Chưa có kế hoạch cho lớp vào ngày đã chọn." />
+      </div>}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           <section className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-gray-900">{selectedLesson?.title || 'Chưa chọn bài học'}</h2>
-                <p className="mt-1 text-sm text-gray-500">{selectedLesson?.course?.title || 'Bài học sẽ được dùng làm trung tâm nội dung.'}</p>
+                <h2 className="text-lg font-semibold text-gray-900">Nhật ký buổi dạy</h2>
+                {selectedLesson && selectedLesson.title !== selectedSlot?.topic && <p className="mt-1 text-sm text-gray-500">{selectedLesson.title}</p>}
               </div>
               <span className={`rounded-full border px-3 py-1 text-xs font-medium ${statusClass[form.status]}`}>
                 {statusOptions.find((item) => item.value === form.status)?.label}
               </span>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-gray-500">Trạng thái thực tế</label>
-                <select className="input-field" value={form.status} onChange={(event) => setForm((prev) => ({ ...prev, status: event.target.value }))}>
-                  {statusOptions.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-gray-500">Gợi ý buổi sau</label>
-                <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
-                  {planner?.suggestedLesson?.title || 'Chưa có gợi ý'}
-                </div>
-              </div>
+            <div>
+              <label htmlFor="teaching-status" className="mb-1 block text-xs font-medium text-gray-500">Trạng thái thực tế</label>
+              <select id="teaching-status" className="input-field max-w-xs" disabled={!canEditSession} value={form.status} onChange={(event) => setForm((prev) => ({ ...prev, status: event.target.value }))}>
+                {statusOptions.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
+              </select>
             </div>
 
             <div className="mt-4">
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                <label className="block text-xs font-medium text-gray-500">Tóm tắt bài hôm nay gửi phụ huynh</label>
+                <label htmlFor="teaching-summary" className="block text-xs font-medium text-gray-500">Tóm tắt buổi học gửi phụ huynh</label>
                 <button
                   type="button"
                   onClick={generateSummaryWithGemini}
-                  disabled={generatingSummary || loadingPlanner}
+                  disabled={generatingSummary || !canEditSession}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-100 disabled:opacity-50"
                 >
                   <FiZap size={14} /> {generatingSummary ? 'Đang tạo...' : 'Tóm tắt bằng Gemini'}
@@ -497,12 +428,15 @@ export default function AdminTeachingSessions() {
                 <button
                   type="button"
                   onClick={copyParentSummary}
+                  disabled={!canEditSession || !form.summary?.trim()}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
                 >
                   <FiCopy size={14} /> Copy nội dung
                 </button>
               </div>
               <textarea
+                id="teaching-summary"
+                disabled={!canEditSession}
                 className="input-field min-h-[120px]"
                 value={form.summary}
                 onChange={(event) => setForm((prev) => ({ ...prev, summary: event.target.value }))}
@@ -511,14 +445,14 @@ export default function AdminTeachingSessions() {
             </div>
 
             <label className="mt-4 block text-sm text-gray-600">Nhận xét của giáo viên
-              <textarea rows={3} className="input-field mt-1" value={form.teacherNote} onChange={event => setForm(prev => ({ ...prev, teacherNote: event.target.value }))} placeholder="Nhận xét được lưu trên web hoặc gửi qua Telegram..." />
+              <textarea rows={3} disabled={!canEditSession} className="input-field mt-1" value={form.teacherNote} onChange={event => setForm(prev => ({ ...prev, teacherNote: event.target.value }))} placeholder="Nhận xét được lưu trên web hoặc gửi qua Telegram..." />
             </label>
 
-            <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-              <a href={selectedLessonId ? `/admin/lessons/${selectedLessonId}/edit` : '/admin/content'} className="btn-secondary flex items-center justify-center gap-2">
+            {selectedLessonId && <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+              <a href={`/admin/lessons/${selectedLessonId}/edit`} className="btn-secondary flex items-center justify-center gap-2">
                 <FiEdit2 /> Sửa nội dung bài học
               </a>
-            </div>
+            </div>}
           </section>
 
           <section className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
@@ -531,60 +465,6 @@ export default function AdminTeachingSessions() {
                 Các đề đã chọn đúng lớp và chủ đề/bài học sẽ tự xuất hiện ở đây dưới dạng bài tập, có sẵn link phụ huynh để xem và in.
               </p>
             </div>
-            {false && (
-            <div className="mb-4 rounded-lg border border-dashed border-blue-200 bg-blue-50/60 p-4">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-blue-900">Gắn từ đề kiểm tra</p>
-                  <p className="mt-1 text-xs text-blue-600">Chỉ hiển thị các đề đã được giao cho lớp hiện tại; chọn một đề để tạo bài tập gắn với bài học này.</p>
-                </div>
-              </div>
-              <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px_160px_auto]">
-                <select
-                  className="input-field text-sm"
-                  value={attachForm.examId}
-                  onChange={(event) => {
-                    const exam = examBank.find((item) => item._id === event.target.value);
-                    setAttachForm((prev) => ({
-                      ...prev,
-                      examId: event.target.value,
-                      title: prev.title || exam?.title || '',
-                    }));
-                  }}
-                >
-                  <option value="">Chọn đề kiểm tra</option>
-                  {examBank.map((exam) => (
-                    <option key={exam._id} value={exam._id}>
-                      {exam.title}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  className="input-field text-sm"
-                  value={attachForm.title}
-                  onChange={(event) => setAttachForm((prev) => ({ ...prev, title: event.target.value }))}
-                  placeholder="Tên bài tập"
-                />
-                <input
-                  type="date"
-                  className="input-field text-sm"
-                  value={attachForm.dueDate}
-                  onChange={(event) => setAttachForm((prev) => ({ ...prev, dueDate: event.target.value }))}
-                />
-                <button
-                  type="button"
-                  onClick={attachHomeworkFromExam}
-                  disabled={attachingHomework || !attachForm.examId || !selectedClassId || !selectedLessonId}
-                  className="btn-primary flex items-center justify-center gap-2 whitespace-nowrap text-sm disabled:opacity-50"
-                >
-                  <FiPlus /> {attachingHomework ? 'Đang gắn...' : 'Gắn đề'}
-                </button>
-              </div>
-              {examBank.length === 0 && (
-                <p className="mt-3 text-xs text-amber-600">Chưa tìm thấy đề nào. Tạo đề trong mục Tạo Đề hoặc gắn đề với bài học trước.</p>
-              )}
-            </div>
-            )}
             {planner?.homeworks?.length ? (
               <div className="space-y-3">
                 {planner.homeworks.map((homework) => (
@@ -630,25 +510,6 @@ export default function AdminTeachingSessions() {
         </div>
 
         <aside className="space-y-6">
-          <section className="hidden rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
-            <h3 className="mb-3 flex items-center gap-2 font-semibold text-gray-900">
-              <FiClock className="text-amber-600" /> Buổi trước
-            </h3>
-            {planner?.previousSession ? (
-              <div className="space-y-2 text-sm text-gray-700">
-                <p className="font-medium text-gray-900">
-                  {planner.previousSession.actualLesson?.title || planner.previousSession.plannedLesson?.title || 'Không rõ bài'}
-                </p>
-                <p>{formatDate(planner.previousSession.date)}</p>
-                <p className="whitespace-pre-wrap rounded-lg bg-gray-50 p-3 text-gray-600">
-                  {planner.previousSession.summary || 'Buổi trước chưa có tóm tắt.'}
-                </p>
-              </div>
-            ) : (
-              <p className="text-sm text-gray-400">Chưa có buổi dạy trước cho lớp này.</p>
-            )}
-          </section>
-
           <section className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
             <h3 className="mb-3 flex items-center gap-2 font-semibold text-gray-900">
               <FiCalendar className="text-blue-600" /> Nhật ký theo ngày
@@ -659,12 +520,9 @@ export default function AdminTeachingSessions() {
                   <h4 className="sticky top-0 mb-2 rounded bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-600">{formatDate(group.date)}</h4>
                   <div className="space-y-2">{group.items.map(session => {
                     const lesson = session.actualLesson || session.plannedLesson;
-                    const lessonId = getSessionLessonId(session);
                     const isSelected = currentSession?._id === session._id;
                     return <button key={session._id} type="button" onClick={() => {
-                      setSessionDate(toDateInputValue(session.date));
-                      setSessionStartTime(session.startTime || '');
-                      setSelectedLessonId(lessonId || '');
+                      selectSlot(toDateInputValue(session.date), session.startTime || '', session._id);
                     }} className={`w-full rounded-lg border p-3 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50/50 ${isSelected ? 'border-blue-200 bg-blue-50/70' : 'border-gray-100 bg-white'}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div><p className="font-medium text-gray-900">{lesson?.title || session.summary || 'Buổi dạy'}</p>{session.startTime && <p className="mt-1 text-xs text-gray-500">{session.startTime}–{session.endTime}</p>}</div>
@@ -681,7 +539,7 @@ export default function AdminTeachingSessions() {
       </div>
 
       <div className="flex justify-end border-t border-gray-200 pt-5">
-        <button type="button" onClick={saveSession} disabled={saving || loadingPlanner || loadedClassId !== selectedClassId} className="btn-primary flex items-center justify-center gap-2">
+        <button type="button" onClick={saveSession} disabled={saving || !canEditSession} className="btn-primary flex items-center justify-center gap-2">
           <FiSave /> {saving ? 'Đang lưu...' : 'Lưu buổi dạy'}
         </button>
       </div>

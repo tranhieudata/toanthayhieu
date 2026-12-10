@@ -7,6 +7,7 @@ const { eventsForDate, eventLink, idOf } = require('./telegramData');
 const { localTime } = require('./telegramApi');
 const { sessionDayRange } = require('./teachingSessionDates');
 const { conversationChatId, contextRouting } = require('./telegramContext');
+const { parentHomeworkLinks } = require('./teachingSummary');
 
 function summaryDate(input) {
   if (!input) return localTime().date;
@@ -35,7 +36,7 @@ async function resolveTarget(config, event, admin, invoke) {
     sessionId: session?._id ? idOf(session) : null,
     updatedAt: session?.updatedAt ? new Date(session.updatedAt).toISOString() : null,
     originalSummary: session?.summary || '', status: session?.status || 'planned',
-    homeworkLinks: (planner.homeworks || []).filter(homework => homework.parentPrintUrl).map(homework => ({ title: homework.title, url: new URL(homework.parentPrintUrl, config.websiteUrl).href })),
+    homeworkLinks: parentHomeworkLinks(planner.homeworks || [], config.websiteUrl),
   };
 }
 
@@ -83,7 +84,8 @@ async function executeSummaryJob(config, payload, invoke) {
   const { target } = state.payload;
   const result = await invoke(require('../controllers/teachingSessionController').generateParentSummary, {
     user: admin, body: {
-      classId: target.event.classId, lessonId: target.event.lessonId, homeworkLinks: target.homeworkLinks,
+      classId: target.event.classId, lessonId: target.event.lessonId,
+      homeworkLinks: target.homeworkLinks,
       date: target.event.date, startTime: target.event.startTime,
     },
   });

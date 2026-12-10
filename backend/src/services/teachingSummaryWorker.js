@@ -1,8 +1,9 @@
 const Class = require('../models/Class');
+const Homework = require('../models/Homework');
 const Lesson = require('../models/Lesson');
 const TeachingSession = require('../models/TeachingSession');
 const { findWeeklyPlanEntry } = require('./weeklyPlanLessons');
-const { writeTeachingSummary } = require('./teachingSummary');
+const { writeTeachingSummary, parentHomeworkLinks } = require('./teachingSummary');
 
 const emptySummary = { $in: [null, ''] };
 const lessonStatuses = ['planned', 'completed', 'partial'];
@@ -46,14 +47,17 @@ async function createDueTeachingSummaries(now = new Date()) {
       const plan = await findWeeklyPlanEntry(session.class, session.date, session.startTime);
       if (!matchingPlan(plan, session)) continue;
 
-      const [lesson, cls] = await Promise.all([
-        Lesson.findById(session.actualLesson || session.plannedLesson).select('title content').lean(),
+      const lessonId = session.actualLesson || session.plannedLesson;
+      const [lesson, cls, homeworks] = await Promise.all([
+        Lesson.findById(lessonId).select('title content').lean(),
         Class.findById(session.class).select('name').lean(),
+        Homework.find({ class: session.class, lesson: lessonId }).select('printShareToken printShareEnabled').sort({ createdAt: -1 }).lean(),
       ]);
       if (!lesson || !cls) continue;
 
       const { summary } = await writeTeachingSummary({
-        lesson, cls, planningTopic: plan.topic, planningNote: plan.note,
+        lesson, cls, date: session.date, planningTopic: plan.topic, planningNote: plan.note,
+        homeworkLinks: parentHomeworkLinks(homeworks, process.env.CLIENT_URL),
       });
       const latestPlan = await findWeeklyPlanEntry(session.class, session.date, session.startTime);
       if (!matchingPlan(latestPlan, session) || latestPlan.topic !== plan.topic || latestPlan.note !== plan.note) continue;

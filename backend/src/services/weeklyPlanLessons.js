@@ -3,13 +3,46 @@ const Lesson = require('../models/Lesson');
 const WeeklyTeachingPlan = require('../models/WeeklyTeachingPlan');
 const { sessionDayRange } = require('./teachingSessionDates');
 
-async function findWeeklyPlanEntry(classId, date, startTime) {
+function planDateKeys(date) {
   const day = sessionDayRange(date).$gte;
   const dateKey = day.toISOString().slice(0, 10);
   day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7);
-  const plan = await WeeklyTeachingPlan.findOne({ weekStart: day.toISOString().slice(0, 10) }).lean();
-  return plan?.entries?.find(entry => String(entry.class) === String(classId)
-    && entry.date === dateKey && (!startTime || entry.startTime === startTime));
+  return { dateKey, weekStart: day.toISOString().slice(0, 10) };
+}
+
+function sortedClassEntries(plan, classId) {
+  return (plan?.entries || []).filter(entry => String(entry.class) === String(classId))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+}
+
+async function findWeeklyPlanEntry(classId, date, startTime) {
+  const { dateKey, weekStart } = planDateKeys(date);
+  const plan = await WeeklyTeachingPlan.findOne({ weekStart }).lean();
+  return sortedClassEntries(plan, classId).find(entry => entry.date === dateKey && (!startTime || entry.startTime === startTime));
+}
+
+async function findClassTeachingPlans(classId, date, startTime) {
+  const { dateKey, weekStart } = planDateKeys(date);
+  const plan = await WeeklyTeachingPlan.findOne({ weekStart }).lean();
+  const entries = sortedClassEntries(plan, classId);
+  const slots = entries.filter(entry => entry.date === dateKey);
+  const selected = slots.find(entry => !startTime || entry.startTime === startTime);
+  const isTeachingPlan = entry => !entry.isHoliday && Boolean(entry.lesson || entry.topic?.trim() || entry.note?.trim());
+  let previousPlan = entries.findLast(entry => isTeachingPlan(entry) && (
+    entry.date < dateKey || (entry.date === dateKey && entry.startTime < (startTime || selected?.startTime || ''))
+  ));
+  if (!previousPlan) {
+    const olderPlan = await WeeklyTeachingPlan.findOne({
+      weekStart: { $lt: weekStart },
+      entries: { $elemMatch: {
+        class: classId, isHoliday: { $ne: true },
+        $or: [{ lesson: { $ne: null } }, { topic: /\S/ }, { note: /\S/ }],
+      } },
+    }).sort({ weekStart: -1 }).lean();
+    previousPlan = sortedClassEntries(olderPlan, classId).findLast(isTeachingPlan);
+  }
+  const [calendarEntry] = selected ? await resolveWeeklyPlanLessons([selected]) : [];
+  return { slots, calendarEntry: calendarEntry || null, previousPlan: previousPlan || null };
 }
 
 // Old plans stored only a title. Resolve it only when one lesson in the
@@ -30,4 +63,4 @@ async function resolveWeeklyPlanLessons(entries) {
   });
 }
 
-module.exports = { resolveWeeklyPlanLessons, findWeeklyPlanEntry };
+module.exports = { resolveWeeklyPlanLessons, findWeeklyPlanEntry, findClassTeachingPlans };

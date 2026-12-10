@@ -163,17 +163,13 @@ export default function AdminContentManager() {
     return () => controller.abort();
   }, [selectedCourseId]);
 
-  const handleExamAdded = (exam) => {
-    setCourseExams(current => ({
-      ...current,
-      items: current.items.some(item => item._id === exam._id)
-        ? current.items.map(item => item._id === exam._id ? exam : item)
-        : [...current.items, exam],
-      error: false,
-    }));
-    setOpenedCourseExamId(exam._id);
-    setExamPickerCourse(null);
-    setSearchParams({ course: selectedCourseId, tab: 'exams' });
+  const handleExamsAdded = (added) => {
+    setCourseExams(current => {
+      if (current.courseId !== selectedCourseId) return current;
+      const byId = new Map(current.items.map(exam => [exam._id, exam]));
+      added.forEach(exam => byId.set(exam._id, exam));
+      return { ...current, items: [...byId.values()], error: false };
+    });
   };
 
   const handleExamRemoved = examId => {
@@ -813,7 +809,7 @@ export default function AdminContentManager() {
 
           </>}
           {examPickerCourse === selectedCourseId && <CourseExamPicker courseId={selectedCourseId} addedExams={exams}
-            onAdded={handleExamAdded} onClose={() => setExamPickerCourse(null)} />}
+            onAdded={handleExamsAdded} onClose={() => setExamPickerCourse(null)} />}
           {/* Lesson detail modal */}
           {selectedLesson && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

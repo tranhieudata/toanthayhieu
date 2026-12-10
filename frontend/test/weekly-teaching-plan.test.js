@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, classLessonGroups, teachingSessionLink, weekStartFor, weekEntries } from '../src/utils/weeklyTeachingPlan.js';
+import {
+  addDays, classLessonGroups, classTeachingCalendar, classWeekPlanEntries, planLessonAutoOpenAt,
+  teachingSessionLink, upcomingPlannedLessons, weekStartFor, weekEntries,
+} from '../src/utils/weeklyTeachingPlan.js';
 
 test('week navigation handles Sunday and year boundaries', () => {
   assert.equal(weekStartFor('2026-11-08'), '2026-11-02');
@@ -29,6 +32,25 @@ test('class dates and active state bound recurring schedules', () => {
   assert.equal(weekEntries([{ ...classes[0], startDate: '2026-11-03', endDate: '2026-11-07' }], '2026-11-02').length, 0);
 });
 
+test('teaching calendar only includes the class weekdays and respects month and class boundaries', () => {
+  const classroom = {
+    startDate: '2026-12-03T00:00:00.000Z',
+    endDate: '2027-01-04T00:00:00.000Z',
+    schedules: [{ dayOfWeek: 4 }, { dayOfWeek: 1 }, { dayOfWeek: 1 }, { dayOfWeek: null }],
+  };
+  const december = classTeachingCalendar(classroom, '2026-12');
+  assert.deepEqual(december.weekdays, [0, 3]);
+  assert.deepEqual(december.weeks, [
+    [null, '2026-12-03'],
+    ['2026-12-07', '2026-12-10'],
+    ['2026-12-14', '2026-12-17'],
+    ['2026-12-21', '2026-12-24'],
+    ['2026-12-28', '2026-12-31'],
+  ]);
+  assert.deepEqual(classTeachingCalendar(classroom, '2027-01').weeks, [['2027-01-04', null]]);
+  assert.deepEqual(classTeachingCalendar({ schedules: [] }, '2026-12'), { weekdays: [], weeks: [] });
+});
+
 test('lesson options only include courses in the selected class and sort lesson order', () => {
   const catalog = { a: [{ _id: 'a2', order: 2 }, { _id: 'a1', order: 1 }], b: [{ _id: 'b1' }] };
   const groups = classLessonGroups({ courses: [{ _id: 'a', title: 'Course A' }] }, catalog);
@@ -37,6 +59,20 @@ test('lesson options only include courses in the selected class and sort lesson 
   assert.deepEqual(groups[0].lessons.map(lesson => lesson._id), ['a1', 'a2']);
   assert.deepEqual(classLessonGroups({ courses: ['b'] }, catalog)[0].lessons.map(lesson => lesson._id), ['b1']);
   assert.deepEqual(classLessonGroups({ courses: [] }, catalog), []);
+});
+
+test('class lesson schedules use the saved week and exact planned time', () => {
+  const slot = { class: 'class', date: '2026-12-10', startTime: '18:00', lesson: 'planned-lesson' };
+  const past = { ...slot, date: '2026-12-07' };
+  const repeated = { ...slot, startTime: '20:00' };
+  const holiday = { ...slot, startTime: '19:00', lesson: null, isHoliday: true };
+  const notes = { ...slot, startTime: '21:00', lesson: null, note: 'Chuẩn bị bài' };
+  const empty = { ...slot, startTime: '22:00', lesson: null };
+  const otherClass = { ...slot, class: 'other-class' };
+  const entries = classWeekPlanEntries([repeated, notes, otherClass, empty, holiday, slot, past], 'class');
+  assert.deepEqual(entries, [past, slot, holiday, repeated, notes]);
+  assert.deepEqual(upcomingPlannedLessons(entries, new Date('2026-12-10T00:00:00Z')), [slot]);
+  assert.equal(planLessonAutoOpenAt(slot).toISOString(), '2026-12-10T10:00:00.000Z');
 });
 
 test('calendar links preserve the exact class, date, lesson and time for each slot', () => {

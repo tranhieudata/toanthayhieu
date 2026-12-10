@@ -8,6 +8,7 @@ const { validateWeekStart, validateEntries, getWeeklyTeachingPlan, saveWeeklyTea
 const { getTeachingSessions } = require('../src/controllers/teachingSessionController');
 const { sessionDayRange } = require('../src/services/teachingSessionDates');
 const { syncWeeklyTeachingSessions } = require('../src/services/syncWeeklyTeachingSessions');
+const { findClassTeachingPlans } = require('../src/services/weeklyPlanLessons');
 const { getPlannedTuitionHolidays } = require('../src/controllers/tuitionController');
 
 beforeEach(t => {
@@ -177,4 +178,31 @@ test('a holiday removes the matching draft and appears only in its class and bil
   await getPlannedTuitionHolidays({ query: { classId, month: '11', year: '2026' } }, res);
   assert.equal(res.code, 200);
   assert.deepEqual(res.data, [{ date: entry.date, startTime: entry.startTime, endTime: entry.endTime, note: entry.note }]);
+});
+
+test('class and date select the saved plan and the previous teaching slot across week boundaries', async t => {
+  const lesson = '507f1f77bcf86cd799439012';
+  const morning = { ...entry, lesson, topic: 'Bài buổi sáng', date: '2026-11-09', startTime: '08:00', endTime: '09:00' };
+  const afternoon = { ...entry, lesson, topic: 'Bài buổi chiều', date: morning.date };
+  const previous = { ...entry, lesson, note: 'Kế hoạch tuần trước' };
+  const lookup = t.mock.method(WeeklyTeachingPlan, 'findOne', filter => {
+    if (typeof filter.weekStart === 'string') {
+      return { lean: async () => ({ entries: [afternoon, morning, { ...morning, class: lesson }] }) };
+    }
+    assert.deepEqual(filter.weekStart, { $lt: '2026-11-09' });
+    assert.equal(filter.entries.$elemMatch.class, classId);
+    return {
+      sort(order) { assert.deepEqual(order, { weekStart: -1 }); return this; },
+      lean: async () => ({ entries: [previous, { ...previous, date: '2026-11-08', isHoliday: true }] }),
+    };
+  });
+
+  const first = await findClassTeachingPlans(classId, morning.date);
+  assert.deepEqual(first.slots, [morning, afternoon]);
+  assert.equal(first.calendarEntry, morning);
+  assert.equal(first.previousPlan, previous);
+  const second = await findClassTeachingPlans(classId, morning.date, afternoon.startTime);
+  assert.equal(second.calendarEntry, afternoon);
+  assert.equal(second.previousPlan, morning);
+  assert.equal(lookup.mock.callCount(), 3);
 });

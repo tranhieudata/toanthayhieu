@@ -1,8 +1,9 @@
-﻿import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+﻿import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
-import { FiPlus, FiEdit2, FiTrash2, FiX, FiUsers, FiArrowLeft, FiToggleLeft, FiToggleRight, FiBook, FiChevronDown, FiChevronRight, FiSearch, FiUserPlus, FiBarChart2, FiAlertCircle, FiCalendar } from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiX, FiUsers, FiArrowLeft, FiSearch, FiUserPlus, FiBarChart2 } from 'react-icons/fi';
+import ClassWeeklyLessons from '../../components/ClassWeeklyLessons';
 
 import { currentYear, gradeFromBirthYear } from '../../utils/classGrade';
 const days = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
@@ -15,147 +16,6 @@ function ClassBirthYearField({ value, onChange }) {
     <p className="mt-2 text-sm font-semibold text-blue-700" aria-live="polite">{grade ? `Khối hiện tại: Khối ${grade} · Năm ${year}` : value ? `Năm ${year}: chưa thuộc khối 1–12` : 'Nhập năm sinh chung để tự nhận diện khối lớp.'}</p>
     <p className="mt-1 text-xs text-gray-500">Khối = năm hiện tại − năm sinh − 5 (6 tuổi vào lớp 1). Khối tự tăng theo năm; đấu trường tự lấy câu hỏi đúng khối. Thông tin này áp dụng cho lớp, không thay đổi ngày sinh trong tài khoản học sinh.</p>
   </div>;
-}
-
-function toLocalDatetimeInput(dateStr) {
-  if (!dateStr) return '';
-  const date = new Date(dateStr);
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function isLessonOpen(setting) {
-  if (!setting) return false;
-  if (setting.isVisible) return true;
-  return !!setting.autoOpenAt && new Date(setting.autoOpenAt) <= new Date();
-}
-
-function combineDateAndTime(date, time) {
-  const [hours = 0, minutes = 0] = (time || '00:00').split(':').map(Number);
-  const result = new Date(date);
-  result.setHours(hours, minutes, 0, 0);
-  return result;
-}
-
-function addMinutes(date, minutes) {
-  const result = new Date(date);
-  result.setMinutes(result.getMinutes() + minutes);
-  return result;
-}
-
-function parseValidDate(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function getLatestDate(dates) {
-  return dates.reduce((latest, date) => {
-    if (!date) return latest;
-    return !latest || date > latest ? date : latest;
-  }, null);
-}
-
-function isSameMinute(a, b) {
-  return a && b && Math.abs(a.getTime() - b.getTime()) < 60 * 1000;
-}
-
-function getNextClassSessions(cls, count, afterDate = new Date(), includeStart = false) {
-  const schedules = (cls?.schedules || [])
-    .filter((schedule) => schedule.startTime && Number.isInteger(Number(schedule.dayOfWeek)))
-    .map((schedule) => ({ ...schedule, dayOfWeek: Number(schedule.dayOfWeek) }));
-  if (!schedules.length || count <= 0) return [];
-
-  const sessions = [];
-  const cursor = new Date(afterDate);
-  cursor.setHours(0, 0, 0, 0);
-
-  for (let offset = 0; offset <= 365 && sessions.length < count; offset += 1) {
-    const day = new Date(cursor);
-    day.setDate(cursor.getDate() + offset);
-
-    schedules
-      .filter((schedule) => schedule.dayOfWeek === day.getDay())
-      .forEach((schedule) => {
-        const startAt = combineDateAndTime(day, schedule.startTime);
-        if (startAt > afterDate || (includeStart && startAt.getTime() === afterDate.getTime())) {
-          sessions.push({ ...schedule, startAt });
-        }
-      });
-
-    sessions.sort((a, b) => a.startAt - b.startAt);
-  }
-
-  return sessions.slice(0, count);
-}
-
-function getUpcomingClassSessions(cls, daysAhead = 3) {
-  const now = new Date();
-  const windowEnd = new Date(now);
-  windowEnd.setDate(windowEnd.getDate() + daysAhead);
-  windowEnd.setHours(23, 59, 59, 999);
-
-  return (cls?.schedules || []).flatMap((schedule) => {
-    const sessions = [];
-    for (let offset = 0; offset <= daysAhead; offset += 1) {
-      const date = new Date(now);
-      date.setDate(now.getDate() + offset);
-      if (date.getDay() !== Number(schedule.dayOfWeek)) continue;
-
-      const startAt = combineDateAndTime(date, schedule.startTime);
-      const endAt = combineDateAndTime(date, schedule.endTime || schedule.startTime);
-      if (startAt < now || startAt > windowEnd) continue;
-
-      sessions.push({ ...schedule, startAt, endAt });
-    }
-    return sessions;
-  }).sort((a, b) => a.startAt - b.startAt);
-}
-
-function isSameDay(a, b) {
-  return a.getFullYear() === b.getFullYear()
-    && a.getMonth() === b.getMonth()
-    && a.getDate() === b.getDate();
-}
-
-function formatSessionDate(date) {
-  return date.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit' });
-}
-
-function buildLessonReminders(cls, lessonsByCourse, lessonSettings, allCourses) {
-  const sessions = getUpcomingClassSessions(cls);
-  if (!sessions.length || !(cls?.courses || []).length) return [];
-
-  return sessions.map((session) => {
-    const courseOptions = (cls?.courses || []).map((course) => {
-      const courseId = (course._id || course).toString();
-      const lessons = lessonsByCourse[courseId] || [];
-      const nextLesson = lessons.find((lesson) => !isLessonOpen(lessonSettings[lesson._id]));
-      return {
-        courseId,
-        courseTitle: course.title || allCourses.find((item) => item._id === courseId)?.title || courseId,
-        lessons,
-        nextLesson,
-      };
-    });
-
-    const hasLessonScheduledForDay = courseOptions.some(({ lessons }) =>
-      lessons.some((lesson) => {
-        const autoOpenAt = lessonSettings[lesson._id]?.autoOpenAt;
-        return autoOpenAt && isSameDay(new Date(autoOpenAt), session.startAt);
-      })
-    );
-
-    if (hasLessonScheduledForDay) return null;
-
-    const suggested = courseOptions.find((option) => option.nextLesson) || courseOptions[0];
-    return {
-      session,
-      courseId: suggested?.courseId || '',
-      courseTitle: suggested?.courseTitle || 'Khóa học',
-      nextLesson: suggested?.nextLesson || null,
-    };
-  }).filter(Boolean);
 }
 
 function formatScore(value) {
@@ -232,13 +92,9 @@ export default function AdminClasses() {
   const [selectedClass, setSelectedClass] = useState(null);
   const [activeTab, setActiveTab] = useState('lessons');
   const [classDetail, setClassDetail] = useState(null);
-  const [classLessonSettings, setClassLessonSettings] = useState({}); // lessonId -> { isVisible, autoOpenAt }
-  const [classLessonsMap, setClassLessonsMap] = useState({}); // courseId -> lessons[]
   const [classEnrollments, setClassEnrollments] = useState([]);
-  const [expandedCourses, setExpandedCourses] = useState({});
   const [detailLoading, setDetailLoading] = useState(false);
-  const [lessonScheduleDrafts, setLessonScheduleDrafts] = useState({});
-  const [lastAutoScheduleSnapshot, setLastAutoScheduleSnapshot] = useState(null);
+  const detailRequest = useRef(0);
   const [classStats, setClassStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(false);
 
@@ -328,47 +184,32 @@ export default function AdminClasses() {
 
   // --- Detail view ---
   const openClassDetail = async (cls, tab = 'lessons') => {
+    const requestId = ++detailRequest.current;
     setSelectedClass(cls);
     setActiveTab(tab);
     setDetailLoading(true);
-    setClassLessonSettings({});
-    setLessonScheduleDrafts({});
-    setClassLessonsMap({});
+    setClassDetail(null);
     setClassEnrollments([]);
-    setExpandedCourses({});
-    setLastAutoScheduleSnapshot(null);
     setClassStats(null);
     try {
       const { detail, rows } = await fetchClassRoster(cls._id);
+      if (requestId !== detailRequest.current) return;
       setClassDetail(detail);
 
-      const lessonSettings = {};
-      const scheduleDrafts = {};
-      (detail.lessonVisibility || []).forEach(lv => {
-        const lessonId = (lv.lesson?._id || lv.lesson).toString();
-        const autoOpenAt = toLocalDatetimeInput(lv.autoOpenAt);
-        lessonSettings[lessonId] = { isVisible: !!lv.isVisible, autoOpenAt };
-        scheduleDrafts[lessonId] = autoOpenAt;
-      });
-      setClassLessonSettings(lessonSettings);
-      setLessonScheduleDrafts(scheduleDrafts);
       setClassEnrollments(rows);
-
-      const lessonsMap = {};
-      const expanded = {};
-      await Promise.all((detail.courses || []).map(async (c) => {
-        const courseId = (c._id || c).toString();
-        const res = await api.get(`/lessons?course=${courseId}`);
-        lessonsMap[courseId] = res.data;
-        expanded[courseId] = true;
-      }));
-      setClassLessonsMap(lessonsMap);
-      setExpandedCourses(expanded);
     } catch {
-      toast.error('Không thể tải dữ liệu lớp học');
+      if (requestId === detailRequest.current) toast.error('Không thể tải dữ liệu lớp học');
     } finally {
-      setDetailLoading(false);
+      if (requestId === detailRequest.current) setDetailLoading(false);
     }
+  };
+
+  const updateLessonVisibility = (classId, lessonId, { isVisible, autoOpenAt }) => {
+    setClassDetail(current => {
+      if (current?._id !== classId) return current;
+      const visibility = (current.lessonVisibility || []).filter(item => String(item.lesson?._id || item.lesson) !== lessonId);
+      return { ...current, lessonVisibility: [...visibility, { lesson: lessonId, isVisible, autoOpenAt }] };
+    });
   };
 
   const loadClassStats = async (classId = selectedClass?._id) => {
@@ -382,69 +223,6 @@ export default function AdminClasses() {
     } finally {
       setStatsLoading(false);
     }
-  };
-
-  const handleToggleClassLesson = async (lessonId) => {
-    try {
-      const currentSetting = classLessonSettings[lessonId] || { isVisible: false, autoOpenAt: '' };
-      const currentlyOpen = isLessonOpen(currentSetting);
-      const payload = currentlyOpen
-        ? { isVisible: false, ...(currentSetting.autoOpenAt ? { autoOpenAt: null } : {}) }
-        : { isVisible: true };
-      const res = await api.patch(`/classes/${selectedClass._id}/lessons/${lessonId}/toggle`, payload);
-      const autoOpenAt = toLocalDatetimeInput(res.data.autoOpenAt);
-      setClassLessonSettings(prev => ({
-        ...prev,
-        [lessonId]: { isVisible: !!res.data.isVisible, autoOpenAt },
-      }));
-      setLessonScheduleDrafts(prev => ({ ...prev, [lessonId]: autoOpenAt }));
-      toast.success(isLessonOpen({ isVisible: !!res.data.isVisible, autoOpenAt }) ? 'Đã mở bài học cho lớp' : 'Đã tắt bài học cho lớp');
-    } catch {
-      toast.error('Không thể thay đổi trạng thái');
-    }
-  };
-
-  const handleSaveLessonSchedule = async (lessonId, draftValue) => {
-    try {
-      const scheduleValue = (typeof draftValue === 'string' ? draftValue : lessonScheduleDrafts[lessonId] || '').trim();
-      
-      if (!scheduleValue) {
-        toast.error('Vui lòng chọn giờ tự mở trước khi lưu');
-        return;
-      }
-      
-      if (Number.isNaN(new Date(scheduleValue).getTime())) {
-        toast.error('Giờ tự mở không hợp lệ');
-        return;
-      }
-      
-      const payload = {
-        autoOpenAt: new Date(scheduleValue).toISOString(),
-        isVisible: false,
-      };
-      console.log('[handleSaveLessonSchedule] payload:', payload);
-      const res = await api.patch(`/classes/${selectedClass._id}/lessons/${lessonId}/toggle`, payload);
-      console.log('[handleSaveLessonSchedule] response:', res.data);
-      const autoOpenAt = toLocalDatetimeInput(res.data.autoOpenAt);
-      setClassLessonSettings(prev => ({
-        ...prev,
-        [lessonId]: { isVisible: !!res.data.isVisible, autoOpenAt },
-      }));
-      setLessonScheduleDrafts(prev => ({ ...prev, [lessonId]: autoOpenAt }));
-      
-      if (!res.data.autoOpenAt) {
-        toast.error('Lưu giờ tự mở thất bại - server không lưu được dữ liệu');
-        console.error('[handleSaveLessonSchedule] autoOpenAt is null/undefined after save:', res.data);
-        return;
-      }
-      toast.success('Đã hẹn giờ tự mở bài học');
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Không thể lưu lịch tự mở');
-    }
-  };
-
-  const toggleExpandCourse = (courseId) => {
-    setExpandedCourses(prev => ({ ...prev, [courseId]: !prev[courseId] }));
   };
 
   const handleStudentSearch = async (q) => {
@@ -484,152 +262,6 @@ export default function AdminClasses() {
     }
   };
 
-  const handleAutoScheduleCourseLessons = async (lessons) => {
-    if (!selectedClass?._id || !classDetail) return;
-    if (!classDetail.schedules?.length) {
-      toast.error('Lớp chưa có lịch học để cài tự động');
-      return;
-    }
-
-    const sortedLessons = [...(lessons || [])];
-    if (!sortedLessons.length) {
-      toast.error('Khóa học này chưa có bài học nào');
-      return;
-    }
-
-    const getLessonScheduleValue = (lessonId) =>
-      lessonScheduleDrafts[lessonId] || classLessonSettings[lessonId]?.autoOpenAt || '';
-
-    const lessonAutoOpenDates = sortedLessons.map((lesson) => parseValidDate(getLessonScheduleValue(lesson._id)));
-    const firstUnscheduledIndex = lessonAutoOpenDates.findIndex((date) => !date);
-    let firstOutOfSequenceIndex = -1;
-    let latestScheduledAutoOpenAt = null;
-
-    for (let index = 0; index < lessonAutoOpenDates.length; index += 1) {
-      const currentAutoOpenAt = lessonAutoOpenDates[index];
-      if (!currentAutoOpenAt) break;
-
-      if (latestScheduledAutoOpenAt) {
-        const previousClassStartAt = addMinutes(latestScheduledAutoOpenAt, 60);
-        const [nextSession] = getNextClassSessions(classDetail, 1, previousClassStartAt);
-        const expectedAutoOpenAt = nextSession ? addMinutes(nextSession.startAt, -60) : null;
-
-        if (expectedAutoOpenAt && !isSameMinute(currentAutoOpenAt, expectedAutoOpenAt)) {
-          firstOutOfSequenceIndex = index;
-          break;
-        }
-      }
-
-      latestScheduledAutoOpenAt = getLatestDate([latestScheduledAutoOpenAt, currentAutoOpenAt]);
-    }
-
-    const firstAutoScheduleIndex = firstOutOfSequenceIndex !== -1
-      ? firstOutOfSequenceIndex
-      : firstUnscheduledIndex;
-    const lessonsToSchedule = firstAutoScheduleIndex === -1
-      ? []
-      : sortedLessons.slice(firstAutoScheduleIndex);
-
-    if (!lessonsToSchedule.length) {
-      toast.success('Tất cả bài học đã có lịch tự mở');
-      return;
-    }
-
-    const snapshotLessonIds = lessonsToSchedule.map((lesson) => lesson._id);
-    const snapshotSettings = {};
-    const snapshotDrafts = {};
-    snapshotLessonIds.forEach((lessonId) => {
-      snapshotSettings[lessonId] = classLessonSettings[lessonId] || { isVisible: false, autoOpenAt: '' };
-      snapshotDrafts[lessonId] = lessonScheduleDrafts[lessonId] ?? snapshotSettings[lessonId].autoOpenAt ?? '';
-    });
-
-    const previousAutoOpenDates = sortedLessons
-      .slice(0, firstAutoScheduleIndex)
-      .map((lesson, index) => lessonAutoOpenDates[index] || parseValidDate(getLessonScheduleValue(lesson._id)))
-      .filter(Boolean);
-    const latestPreviousAutoOpenAt = getLatestDate(previousAutoOpenDates);
-    const firstLessonStartAt = latestPreviousAutoOpenAt
-      ? addMinutes(latestPreviousAutoOpenAt, 60)
-      : new Date();
-    const sessions = getNextClassSessions(classDetail, lessonsToSchedule.length, firstLessonStartAt);
-
-    if (sessions.length < lessonsToSchedule.length) {
-      toast.error('Không đủ lịch học hợp lệ để cài tự động');
-      return;
-    }
-
-    try {
-      setLastAutoScheduleSnapshot({ lessonIds: snapshotLessonIds, settings: snapshotSettings, drafts: snapshotDrafts });
-      const updates = [];
-      for (const [index, lesson] of lessonsToSchedule.entries()) {
-        const autoOpenAt = addMinutes(sessions[index].startAt, -60);
-        const res = await api.patch(`/classes/${selectedClass._id}/lessons/${lesson._id}/toggle`, {
-          autoOpenAt: autoOpenAt.toISOString(),
-          isVisible: false,
-        });
-        updates.push(res);
-      }
-
-      const nextSettings = {};
-      const nextDrafts = {};
-      updates.forEach((res) => {
-        const autoOpenAt = toLocalDatetimeInput(res.data.autoOpenAt);
-        nextSettings[res.data.lessonId] = { isVisible: !!res.data.isVisible, autoOpenAt };
-        nextDrafts[res.data.lessonId] = autoOpenAt;
-      });
-      setClassLessonSettings(prev => ({ ...prev, ...nextSettings }));
-      setLessonScheduleDrafts(prev => ({ ...prev, ...nextDrafts }));
-      toast.success(`Đã cài lịch tự mở cho ${updates.length} bài chưa có lịch`);
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Không cài được lịch tự mở');
-    }
-  };
-
-  const handleUndoAutoSchedule = async () => {
-    if (!selectedClass?._id || !lastAutoScheduleSnapshot) return;
-
-    try {
-      const updates = [];
-      for (const lessonId of lastAutoScheduleSnapshot.lessonIds) {
-        const previous = lastAutoScheduleSnapshot.settings[lessonId] || { isVisible: false, autoOpenAt: '' };
-        const payload = {
-          isVisible: !!previous.isVisible,
-          autoOpenAt: previous.autoOpenAt ? new Date(previous.autoOpenAt).toISOString() : null,
-        };
-        const res = await api.patch(`/classes/${selectedClass._id}/lessons/${lessonId}/toggle`, payload);
-        updates.push(res);
-      }
-
-      const restoredSettings = {};
-      const restoredDrafts = {};
-      updates.forEach((res) => {
-        const autoOpenAt = toLocalDatetimeInput(res.data.autoOpenAt);
-        restoredSettings[res.data.lessonId] = { isVisible: !!res.data.isVisible, autoOpenAt };
-        restoredDrafts[res.data.lessonId] = autoOpenAt;
-      });
-      setClassLessonSettings(prev => ({ ...prev, ...restoredSettings }));
-      setLessonScheduleDrafts(prev => ({ ...prev, ...lastAutoScheduleSnapshot.drafts, ...restoredDrafts }));
-      setLastAutoScheduleSnapshot(null);
-      toast.success('Đã hoàn tác lịch tự mở');
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Không hoàn tác được lịch tự mở');
-    }
-  };
-
-  const lessonReminders = activeTab === 'lessons'
-    ? buildLessonReminders(classDetail || selectedClass, classLessonsMap, classLessonSettings, courses)
-    : [];
-
-  const handleUseReminderTime = (reminder) => {
-    const lesson = reminder.nextLesson;
-    if (!lesson) return;
-    const courseId = reminder.courseId;
-    const value = toLocalDatetimeInput(reminder.session.startAt);
-    setExpandedCourses(prev => ({ ...prev, [courseId]: true }));
-    setLessonScheduleDrafts(prev => ({ ...prev, [lesson._id]: value }));
-    toast.success(`Đã điền giờ tự mở cho "${lesson.title}"`);
-  };
-
   // --- Detail view UI ---
   if (selectedClass) {
     return (
@@ -638,6 +270,7 @@ export default function AdminClasses() {
         <div className="flex items-center gap-4 mb-6">
           <button
             onClick={() => {
+              ++detailRequest.current;
               setSelectedClass(null);
               setSearchParams({});
             }}
@@ -673,168 +306,9 @@ export default function AdminClasses() {
           <div className="text-center py-12 text-gray-500">Đang tải...</div>
         ) : (
           <>
-            {/* Lessons tab */}
-            {activeTab === 'lessons' && (
-              <div className="space-y-4">
-                {lastAutoScheduleSnapshot && (
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
-                    <p className="text-sm font-medium text-amber-800">
-                      Vừa cài lịch tự mở tự động. Có thể hoàn tác nếu nhấn nhầm.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleUndoAutoSchedule}
-                      className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm font-medium text-amber-700 hover:bg-amber-100"
-                    >
-                      Hoàn tác
-                    </button>
-                  </div>
-                )}
-                {lessonReminders.length > 0 && (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-                    <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-amber-900">
-                      <FiAlertCircle className="text-amber-600" />
-                      Nhắc chuẩn bị bài học cho buổi sắp tới
-                    </div>
-                    <div className="space-y-2">
-                      {lessonReminders.slice(0, 3).map((reminder) => (
-                        <div
-                          key={`${reminder.session.dayOfWeek}-${reminder.session.startAt.toISOString()}`}
-                          className="flex flex-col gap-3 rounded-md border border-amber-100 bg-white px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="min-w-0">
-                            <p className="flex items-center gap-2 text-sm font-medium text-gray-900">
-                              <FiCalendar className="shrink-0 text-amber-500" />
-                              {formatSessionDate(reminder.session.startAt)} · {reminder.session.startTime} - {reminder.session.endTime}
-                              {reminder.session.room ? ` · ${reminder.session.room}` : ''}
-                            </p>
-                            <p className="mt-1 text-xs text-gray-500">
-                              {reminder.nextLesson
-                                ? `Chưa có bài nào được hẹn mở trong ngày này. Gợi ý: "${reminder.nextLesson.title}" (${reminder.courseTitle}).`
-                                : `Khóa "${reminder.courseTitle}" chưa có bài học để hẹn cho lớp.`}
-                            </p>
-                          </div>
-                          <div className="flex shrink-0 flex-wrap gap-2">
-                            {reminder.nextLesson && (
-                              <button
-                                type="button"
-                                onClick={() => handleUseReminderTime(reminder)}
-                                className="rounded-md border border-amber-200 px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50"
-                              >
-                                Đặt giờ cho bài gợi ý
-                              </button>
-                            )}
-                            {reminder.courseId && (
-                              <Link
-                                to={`/admin/lessons/new?course=${reminder.courseId}`}
-                                className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700"
-                              >
-                                Tạo bài học
-                              </Link>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {(classDetail?.courses || []).length === 0 ? (
-                  <div className="card p-8 text-center text-gray-500">
-                    <FiBook size={40} className="mx-auto mb-3 text-gray-300" />
-                    <p>Lớp này chưa có khóa học nào</p>
-                  </div>
-                ) : (classDetail?.courses || []).map(c => {
-                  const courseId = (c._id || c).toString();
-                  const courseTitle = c.title || courses.find(x => x._id === courseId)?.title || courseId;
-                  const lessons = classLessonsMap[courseId] || [];
-                  const isExpanded = expandedCourses[courseId];
-                  return (
-                    <div key={courseId} className="card overflow-hidden">
-                      <button
-                        className="w-full flex items-center justify-between p-4 hover:bg-gray-50 transition-colors"
-                        onClick={() => toggleExpandCourse(courseId)}
-                      >
-                        <div className="flex flex-wrap items-center gap-3">
-                          <FiBook className="text-blue-500" />
-                          <span className="font-semibold text-gray-900">{courseTitle}</span>
-                          <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
-                            {lessons.filter(l => isLessonOpen(classLessonSettings[l._id])).length}/{lessons.length} bài đang bật
-                          </span>
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              handleAutoScheduleCourseLessons(lessons);
-                            }}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                handleAutoScheduleCourseLessons(lessons);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2.5 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50"
-                          >
-                            <FiCalendar size={13} /> Cài lịch tự mở
-                          </span>
-                        </div>
-                        {isExpanded ? <FiChevronDown /> : <FiChevronRight />}
-                      </button>
-                      {isExpanded && (
-                        <div className="border-t divide-y">
-                          {lessons.length === 0 ? (
-                            <p className="px-4 py-3 text-sm text-gray-500">Khóa học này chưa có bài học nào</p>
-                          ) : lessons.map((lesson, idx) => {
-                            const setting = classLessonSettings[lesson._id] || { isVisible: false, autoOpenAt: '' };
-                            const visible = isLessonOpen(setting);
-                            const autoOpenValue = lessonScheduleDrafts[lesson._id] ?? setting.autoOpenAt;
-                            return (
-                              <div key={lesson._id} className="flex items-start gap-3 px-4 py-3 hover:bg-gray-50">
-                                <span className="text-sm text-gray-400 w-6">{idx + 1}</span>
-                                <div className="flex-1">
-                                  <p className="text-sm font-medium text-gray-900">{lesson.title}</p>
-                                  <p className="text-xs text-gray-400">
-                                    {lesson.duration ? `${lesson.duration} phút` : ''}
-                                    {!lesson.isPublished ? ' · (chưa đăng toàn cục)' : ''}
-                                    {setting.autoOpenAt ? ` · Tự mở lúc ${new Date(setting.autoOpenAt).toLocaleString('vi-VN')}` : ''}
-                                  </p>
-                                  <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-                                    <input
-                                      type="datetime-local"
-                                      value={autoOpenValue}
-                                      onChange={(e) => setLessonScheduleDrafts(prev => ({ ...prev, [lesson._id]: e.target.value }))}
-                                      className="w-full sm:w-56 rounded-lg border border-gray-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSaveLessonSchedule(lesson._id, autoOpenValue)}
-                                      className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-50"
-                                    >
-                                      Lưu giờ tự mở
-                                    </button>
-                                  </div>
-                                </div>
-                                <div className="flex flex-col items-end gap-2">
-                                  <button
-                                    onClick={() => handleToggleClassLesson(lesson._id)}
-                                    title={visible ? 'Đang bật – Nhấn để tắt cho lớp này' : 'Đang tắt – Nhấn để bật cho lớp này'}
-                                    className={`text-2xl transition-colors ${visible ? 'text-green-500 hover:text-green-700' : 'text-gray-300 hover:text-gray-500'}`}
-                                  >
-                                    {visible ? <FiToggleRight /> : <FiToggleLeft />}
-                                  </button>
-                                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${visible ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-                                    {visible ? 'Bật' : 'Tắt'}
-                                  </span>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+            {classDetail?._id === selectedClass._id && (
+              <div hidden={activeTab !== 'lessons'}>
+                <ClassWeeklyLessons key={classDetail._id} classroom={classDetail} onVisibilityChange={updateLessonVisibility} />
               </div>
             )}
 

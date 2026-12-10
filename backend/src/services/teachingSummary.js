@@ -1,10 +1,24 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { plainSummaryText, hasMathSyntax, plainTopic } = require('./teachingSummaryText');
+const { sessionDayRange } = require('./teachingSessionDates');
 
 const GEMINI_MODELS = [
   'gemini-3.5-flash',
   'gemini-3.5-flash-lite',
 ];
+
+const summaryDateFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric',
+});
+
+function shortLessonSummary(value) {
+  return plainSummaryText(value)
+    .split(/(?<=[.!?。])\s+|\n+/)
+    .map(sentence => sentence.trim())
+    .filter(sentence => sentence && !/^(?:kính gửi|thầy tóm tắt|trân trọng)|cảm ơn/i.test(sentence))
+    .slice(0, 2)
+    .join(' ');
+}
 
 function stripHtml(html = '') {
   return String(html)
@@ -37,74 +51,54 @@ async function generateGeminiContent(prompt) {
 
 function lessonSummaryFallback(lessonText, lessonTitle) {
   const cleanText = stripHtml(lessonText || '');
-  if (!cleanText) return `Hôm nay lớp học chủ đề ${lessonTitle}.`;
-
-  const sentences = cleanText
+  const firstSentence = cleanText
     .split(/(?<=[.!?。])\s+|\n+/)
     .map((item) => item.trim())
-    .filter((item) => item.length >= 18 && !/^câu\s+\d+/i.test(item) && !hasMathSyntax(item))
-    .slice(0, 3);
-
-  if (sentences.length) return sentences.join(' ');
-  return `Ôn lại kiến thức trọng tâm và luyện tập các dạng bài thuộc chủ đề ${lessonTitle}.`;
+    .find((item) => item.length >= 18 && item.length <= 300 && !/^câu\s+\d+/i.test(item) && !hasMathSyntax(item));
+  return shortLessonSummary(firstSentence) || `Nội dung chính của buổi học là ${lessonTitle}.`;
 }
 
-function buildParentSummaryFallback({ lesson, cls, homeworkLinks }) {
-  const links = (homeworkLinks || []).filter((item) => item?.url);
-  const className = cls?.name || 'lớp';
-  const lessonTitle = plainTopic(lesson?.title);
-  const lessonLine = lessonSummaryFallback(lesson?.content, lessonTitle);
-  const homeworkLines = links.length
-    ? [
-        'Bài tập để phụ huynh cho con làm/in:',
-        ...links.map((item, index) => `${index + 1}. ${plainTopic(item.title, 'Bài tập')}: ${item.url}`),
-      ].join('\n')
-    : 'Hiện chưa có link bài tập để gửi phụ huynh.';
-
-  return [
-    `Kính gửi phụ huynh ${className}, hôm nay các con học chủ đề: ${lessonTitle}.`,
-    `Nội dung chính: ${lessonLine}`,
-    'Phụ huynh nhắc con xem lại kiến thức trọng tâm và hoàn thành phần luyện tập được giao.',
-    homeworkLines,
-  ].join('\n');
+function parentHomeworkLinks(homeworks, baseUrl) {
+  return homeworks.filter(homework => homework.printShareEnabled !== false && (homework.parentPrintUrl || homework.printShareToken))
+    .map(homework => {
+      const path = homework.parentPrintUrl || `/print/homework/${homework.printShareToken}`;
+      return baseUrl ? new URL(path, baseUrl).href : path;
+    });
 }
 
-async function writeTeachingSummary({ lesson, cls, homeworkLinks = [], planningTopic, planningNote, allowFallback = false }) {
+async function writeTeachingSummary({ lesson, cls, date, planningTopic, planningNote, homeworkLinks, allowFallback = false }) {
   const lessonText = stripHtml(lesson.content || '').slice(0, 2500);
-  const links = (homeworkLinks || [])
-    .filter((item) => item?.url)
-    .map((item, index) => `${index + 1}. ${item.title || 'Bài tập'}: ${item.url}`)
-    .join('\n');
+  const className = plainSummaryText(cls?.name).replace(/\s+/g, ' ').replace(/^lớp(?:\s+|$)/i, '');
+  const dateLabel = summaryDateFormat.format(date ? sessionDayRange(date).$gte : new Date());
+  const header = `Kính gửi phụ huynh${className ? ` lớp ${className}` : ''},\nThầy tóm tắt nội dung buổi học ngày ${dateLabel}.`;
+  const links = [...new Set((Array.isArray(homeworkLinks) ? homeworkLinks : [])
+    .map(link => typeof link === 'string' ? link : link?.url)
+    .filter(link => typeof link === 'string' && /^(?:https?:\/\/[^/\s]+)?\/print\/homework\/[^\s]+$/i.test(link)))];
+  const formatSummary = body => [header, body, ...(links.length ? ['BTVN:', ...links] : [])].join('\n');
 
-  const prompt = `Bạn là thầy giáo Toán đang gửi tin nhắn ngắn cho phụ huynh sau buổi học.
+  const prompt = `Viết phần nội dung tóm tắt buổi học Toán để gửi phụ huynh.
 
 Thông tin:
-- Lớp: ${cls?.name || 'lớp học'}
 - Chủ đề/bài học: ${lesson.title}
 - Nội dung bài học: ${lessonText || lesson.title}
 - Chủ đề trong kế hoạch tuần: ${stripHtml(planningTopic).slice(0, 500) || lesson.title}
 - Nội dung và ghi chú trong kế hoạch tuần: ${stripHtml(planningNote).slice(0, 2000) || 'Không có ghi chú'}
-- Link bài tập cần chèn:
-${links || 'Chưa có link bài tập'}
 
 Yêu cầu:
-- Viết bằng tiếng Việt, thân thiện, rõ ràng cho phụ huynh.
-- Tóm tắt 2-4 dòng ý chính và những điểm cần nhớ. Ưu tiên nội dung dạy học nêu trong kế hoạch tuần, bỏ qua ghi chú chuẩn bị hoặc tổ chức lớp.
-- Chỉ dùng văn bản thường. Không có công thức toán, biểu thức, phép tính, ký hiệu toán học, LaTeX, dấu đô-la hoặc mã HTML/Markdown.
-- Diễn đạt kiến thức hoàn toàn bằng lời dễ hiểu cho phụ huynh, ví dụ "ôn định lý Vi-et và vận dụng để giải bài tập"; không chép công thức, không đưa ví dụ bằng phép tính.
-- Nếu có link bài tập, chèn nguyên văn link vào cuối với nhãn "Thầy đã in đầy đủ bài cho các con. Nội dung BTVN :".
-- Không viết dài, không dùng markdown bảng, không bịa nội dung ngoài dữ liệu đã cho.
-- Không nhắc đến AI/Gemini.`;
+- Viết 1–2 câu ngắn bằng tiếng Việt, chỉ nêu nội dung đã học. Ưu tiên nội dung dạy học trong kế hoạch tuần.
+- Không thêm lời chào, ngày học, lời cảm ơn, lời chúc, chữ ký, đường dẫn hoặc nội dung ngoài dữ liệu đã cho.
+- Chỉ dùng văn bản thường. Không có công thức toán, phép tính, ký hiệu toán học, LaTeX hoặc mã HTML/Markdown.`;
 
   try {
-    const summary = plainSummaryText(await generateGeminiContent(prompt));
-    if (!summary || hasMathSyntax(summary)) throw new Error('Gemini chưa trả về tóm tắt hợp lệ');
-    return { summary, source: 'gemini' };
+    const body = shortLessonSummary(await generateGeminiContent(prompt));
+    if (!body || body.length > 450 || hasMathSyntax(body)) throw new Error('Gemini chưa trả về tóm tắt hợp lệ');
+    return { summary: formatSummary(body), source: 'gemini' };
   } catch (error) {
     if (!allowFallback) throw error;
     console.warn(`[Teaching summary Gemini] fallback used: ${error.message}`);
-    return { summary: plainSummaryText(buildParentSummaryFallback({ lesson, cls, homeworkLinks })), source: 'fallback' };
+    const body = lessonSummaryFallback(lesson.content, plainTopic(lesson.title));
+    return { summary: formatSummary(body), source: 'fallback' };
   }
 }
 
-module.exports = { writeTeachingSummary };
+module.exports = { writeTeachingSummary, parentHomeworkLinks };
