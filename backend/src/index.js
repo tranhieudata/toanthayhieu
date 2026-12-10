@@ -21,6 +21,7 @@ if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 connectDB().then(() => {
   require('./services/storyCleanup').startStoryCleanup();
   require('./services/telegramWorker').startTelegramWorker();
+  require('./services/teachingSummaryWorker').startTeachingSummaryWorker();
 });
 
 // Middleware

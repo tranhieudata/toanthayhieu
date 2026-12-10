@@ -9,6 +9,8 @@ const courseSchema = new mongoose.Schema(
     instructor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     isPublished: { type: Boolean, default: false },
     totalLessons: { type: Number, default: 0 },
+    exams: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Exam' }], select: false },
+    hiddenExams: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Exam' }], select: false },
     duration: { type: String, default: '' },
     tags: [{ type: String }],
   },

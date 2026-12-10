@@ -2,6 +2,12 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { account } = require('./profileController');
+const { pendingStudentFields, studentAccountRestriction } = require('../utils/studentAccount');
+
+const sessionAccount = (user) => {
+  const restriction = studentAccountRestriction(user);
+  return restriction ? { _id: user._id, role: user.role, restriction } : account(user);
+};
 
 const generateToken = (id) =>
   jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' });
@@ -37,12 +43,12 @@ const register = async (req, res) => {
     if (exists) return res.status(400).json({ message: 'Email đã được sử dụng' });
 
     const hashed = await bcrypt.hash(password, 12);
-    const user = await User.create({ name, email, password: hashed, phone: phone || '', role: 'student' });
+    const user = await User.create({ name, email, password: hashed, phone: phone || '', role: 'student', ...pendingStudentFields });
 
     const token = generateToken(user._id);
     res.status(201).json({
       token,
-      user: account(user),
+      user: sessionAccount(user),
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -71,11 +77,11 @@ const login = async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) return res.status(400).json({ message: 'Mật khẩu không đúng' });
 
-    await recordLogin(user);
+    if (!studentAccountRestriction(user)) await recordLogin(user);
     const token = generateToken(user._id);
     res.json({
       token,
-      user: account(user),
+      user: sessionAccount(user),
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -85,10 +91,12 @@ const login = async (req, res) => {
 // GET /api/auth/me
 const getMe = async (req, res) => {
   try {
-    await touchStudentSession(req.user);
+    res.set('Cache-Control', 'private, no-store');
     const user = await User.findById(req.user._id).select('+password');
+    if (!user) return res.status(401).json({ message: 'Không tìm thấy tài khoản' });
+    if (!studentAccountRestriction(user)) await touchStudentSession(user);
     res.json({
-      user: account(user),
+      user: sessionAccount(user),
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -131,7 +139,7 @@ const changePassword = async (req, res) => {
 // OAuth callback helper
 const oauthCallback = async (req, res) => {
   try {
-    await recordLogin(req.user);
+    if (!studentAccountRestriction(req.user)) await recordLogin(req.user);
     const token = generateToken(req.user._id);
     res.redirect(`${process.env.CLIENT_URL}/oauth-success?token=${token}&role=${req.user.role}`);
   } catch (err) {

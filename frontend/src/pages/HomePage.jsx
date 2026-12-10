@@ -12,8 +12,8 @@ const questions = [
   { prompt: '25% của 80 bằng bao nhiêu?', choices: ['20', '25', '40', '60'], correct: 0, explanation: '25% = 1/4. Lấy 80 chia cho 4, ta được 20.' },
 ];
 const faqs = [
-  ['Mới bắt đầu thì nên làm gì?', 'Bạn có thể xem các lớp đang mở trước khi tạo tài khoản. Khi chọn được lớp phù hợp, tạo tài khoản học sinh, gửi đăng ký lớp và liên hệ thầy để được hướng dẫn.'],
-  ['Tạo tài khoản có đồng nghĩa với việc đã vào lớp không?', 'Tạo tài khoản là bước đầu tiên. Đăng ký tham gia lớp cần được thầy xét duyệt. Sau khi được duyệt, học sinh có thể vào lớp để xem các bài học và bài tập được giao.'],
+  ['Mới bắt đầu thì nên làm gì?', 'Bạn có thể xem các lớp đang mở rồi tạo tài khoản học sinh. Hãy nhắn thầy qua Zalo để được duyệt tài khoản trước khi đăng ký lớp.'],
+  ['Tạo tài khoản có đồng nghĩa với việc đã vào lớp không?', 'Sau khi thầy duyệt tài khoản, bạn có thể gửi đăng ký vào lớp mình chọn. Khi thầy duyệt đăng ký lớp, bạn có thể xem bài học và bài tập được giao.'],
   ['Trong lớp, học sinh có thể làm những gì?', 'Học sinh xem bài học, nộp bài tập bằng ảnh, làm đề kiểm tra và ôn luyện theo chủ đề. Khu vực cộng đồng còn có tự luyện, thử thách và đấu trường Toán để cùng bạn bè củng cố kiến thức.'],
   ['Chưa biết lớp nào phù hợp thì liên hệ ở đâu?', 'Học sinh và phụ huynh có thể nhắn Zalo cho thầy Hiếu qua số 0382 468 988. Hãy chia sẻ khối lớp, phần kiến thức cần củng cố và thời gian có thể học để thầy hướng dẫn.'],
 ];
@@ -80,7 +80,7 @@ export default function HomePage() {
         <div className="home-start-intro"><p className="home-eyebrow">CHÀO MỪNG BẠN ĐẾN VỚI LỚP</p><h2>Lần đầu ghé thăm?<br />Mình bắt đầu nhé.</h2><p>Học sinh hay phụ huynh đều có thể xem lớp và trao đổi với thầy trước khi quyết định tham gia.</p><Link to="/register" className="home-button home-button-primary">Tạo tài khoản học sinh <FiArrowRight /></Link><p className="home-signin-note">Đã có tài khoản? <Link to="/login">Đăng nhập tại đây</Link></p></div>
         <ol className="home-steps">{[
           ['Tìm hiểu lớp học', 'Xem thông tin lớp, lịch học và các nội dung đang được giảng dạy.'],
-          ['Tạo tài khoản, gửi đăng ký', 'Dùng tài khoản học sinh để gửi đăng ký lớp. Nhắn thầy qua Zalo nếu cần hỗ trợ.'],
+          ['Tạo tài khoản và đăng ký lớp', 'Nhắn thầy qua Zalo để được duyệt tài khoản, sau đó gửi đăng ký lớp.'],
           ['Vào lớp và bắt đầu học', 'Sau khi được thầy duyệt, vào lớp để học bài, làm bài tập và luyện tập cùng bạn bè.'],
         ].map(([title, text], i) => <li key={title}><span>0{i + 1}</span><div><h3>{title}</h3><p>{text}</p></div></li>)}</ol>
       </section>

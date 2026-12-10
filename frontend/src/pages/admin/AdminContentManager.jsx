@@ -1,10 +1,12 @@
 import { useEffect, useState, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
 import { FiBook, FiFileText, FiLayers, FiPlus, FiEdit2, FiTrash2, FiX, FiChevronRight, FiArrowLeft, FiDownload, FiEye, FiToggleLeft, FiToggleRight, FiPrinter, FiMenu, FiZap, FiExternalLink } from 'react-icons/fi';
 import VN_MATH_CURRICULUM from '../../utils/vnMathCurriculum';
 import { openAuthenticatedPage } from '../../utils/authSession';
+import AdminCourseExamList from '../../components/AdminCourseExamList';
+import CourseExamPicker from '../../components/CourseExamPicker';
 import 'katex/dist/katex.min.css';
 import katex from 'katex';
 
@@ -16,11 +18,19 @@ const LESSONS_PER_PAGE = 20;
 
 export default function AdminContentManager() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [courses, setCourses] = useState([]);
+  const selectedCourseId = searchParams.get('course');
+  const selectedCourse = courses.find(course => course._id === selectedCourseId);
+  const [courseExams, setCourseExams] = useState({ courseId: null, items: [], loading: false, error: false });
+  const [examPickerCourse, setExamPickerCourse] = useState(null);
+  const [openedCourseExamId, setOpenedCourseExamId] = useState(null);
+  const [movingCourseExam, setMovingCourseExam] = useState(false);
+  const exams = courseExams.courseId === selectedCourseId ? courseExams.items : [];
   const [lessons, setLessons] = useState([]);
   const [exercises, setExercises] = useState([]);
-  const [selectedCourse, setSelectedCourse] = useState(null);
+  const requestedTab = searchParams.get('tab');
+  const activeTab = requestedTab === 'exams' || requestedTab !== 'lessons' && exams.length > 0 && lessons.length === 0 ? 'exams' : 'lessons';
   const [selectedLesson, setSelectedLesson] = useState(null);
   const [searchLesson, setSearchLesson] = useState('');
   const [coursePage, setCoursePage] = useState(1);
@@ -124,30 +134,88 @@ export default function AdminContentManager() {
 
   // Load courses
   useEffect(() => {
-    const returnCourseId = searchParams.get('course');
-    api.get('/courses/admin/all')
-      .then(res => {
-        setCourses(res.data);
-        // Tự động chọn lại khóa học nếu quay lại từ trang sửa bài học
-        if (returnCourseId) {
-          const found = res.data.find(c => c._id === returnCourseId);
-          if (found) setSelectedCourse(found);
-        }
-      })
-      .catch(() => setCourses([]));
+    loadCourses();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Load lessons when course selected
   useEffect(() => {
-    if (selectedCourse) {
-      api.get(`/lessons?course=${selectedCourse._id}`)
-        .then(res => setLessons(res.data))
-        .catch(() => setLessons([]));
-      setSelectedLesson(null);
-      setExercises([]);
-      setAutoLessonTopic('');
+    setLessons([]);
+    setSelectedLesson(null);
+    setExercises([]);
+    setSearchLesson('');
+    setLessonPage(1);
+    setAutoLessonTopic('');
+    setOpenedCourseExamId(null);
+    if (!selectedCourseId) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    setCourseExams({ courseId: selectedCourseId, items: [], loading: true, error: false });
+    api.get('/lessons', { params: { course: selectedCourseId }, signal })
+      .then(({ data }) => { if (!signal.aborted) setLessons(data); })
+      .catch(() => { if (!signal.aborted) toast.error('Không tải được danh sách bài học'); });
+    api.get('/exams', { params: { courseId: selectedCourseId, summary: true }, signal })
+      .then(({ data }) => {
+        if (!signal.aborted) setCourseExams({ courseId: selectedCourseId, items: data, loading: false, error: false });
+      })
+      .catch(() => {
+        if (!signal.aborted) setCourseExams({ courseId: selectedCourseId, items: [], loading: false, error: true });
+      });
+    return () => controller.abort();
+  }, [selectedCourseId]);
+
+  const handleExamAdded = (exam) => {
+    setCourseExams(current => ({
+      ...current,
+      items: current.items.some(item => item._id === exam._id)
+        ? current.items.map(item => item._id === exam._id ? exam : item)
+        : [...current.items, exam],
+      error: false,
+    }));
+    setOpenedCourseExamId(exam._id);
+    setExamPickerCourse(null);
+    setSearchParams({ course: selectedCourseId, tab: 'exams' });
+  };
+
+  const handleExamRemoved = examId => {
+    setOpenedCourseExamId(current => current === examId ? null : current);
+    setCourseExams(current => current.courseId === selectedCourseId
+      ? { ...current, items: current.items.filter(item => item._id !== examId) }
+      : current);
+  };
+
+  const handleExamVisibilityChanged = (examId, isVisible) => {
+    setCourseExams(current => current.courseId === selectedCourseId
+      ? { ...current, items: current.items.map(exam => exam._id === examId ? { ...exam, isVisible } : exam) }
+      : current);
+  };
+
+  const handleMoveExam = async (fromIndex, toIndex) => {
+    const previousOrder = exams.map(exam => exam._id);
+    if (movingCourseExam || fromIndex === toIndex || fromIndex < 0 || toIndex < 0 ||
+        fromIndex >= previousOrder.length || toIndex >= previousOrder.length) return;
+
+    const examIds = [...previousOrder];
+    const [moved] = examIds.splice(fromIndex, 1);
+    examIds.splice(toIndex, 0, moved);
+    setMovingCourseExam(true);
+    try {
+      const { data } = await api.put(`/courses/${selectedCourseId}/exams/order`, { previousOrder, examIds });
+      const rank = new Map(data.examIds.map((examId, position) => [examId, position]));
+      const positionOf = exam => rank.get(exam._id) ?? rank.size;
+      setCourseExams(current => current.courseId === selectedCourseId
+        ? { ...current, items: [...current.items].sort((left, right) => positionOf(left) - positionOf(right)) }
+        : current);
+      toast.success('Đã cập nhật thứ tự đề');
+    } catch (err) {
+      if (err.response?.status === 409) {
+        const latest = await api.get('/exams', { params: { courseId: selectedCourseId, summary: true } }).catch(() => null);
+        if (latest) setCourseExams(current => current.courseId === selectedCourseId ? { ...current, items: latest.data } : current);
+      }
+      toast.error(err.response?.data?.message || 'Không lưu được thứ tự đề.');
+    } finally {
+      setMovingCourseExam(false);
     }
-  }, [selectedCourse]);
+  };
 
   useEffect(() => {
     if (!selectedCourse) return;
@@ -190,11 +258,14 @@ export default function AdminContentManager() {
     e.preventDefault();
     setLoading(true);
     try {
+      const payload = { ...courseForm, level: courseForm.level || null };
       if (editingCourseId) {
-        await api.put(`/courses/${editingCourseId}`, courseForm);
+        await api.put(`/courses/${editingCourseId}`, payload);
         toast.success('Cập nhật khóa học thành công');
       } else {
-        await api.post('/courses', courseForm);
+        const { data: course } = await api.post('/courses', payload);
+        setCourses(previous => [course, ...previous.filter(item => item._id !== course._id)]);
+        setSearchParams({ course: course._id });
         toast.success('Tạo khóa học thành công');
       }
       setCourseModal(false);
@@ -214,11 +285,7 @@ export default function AdminContentManager() {
       await api.delete(`/courses/${id}`);
       toast.success('Xóa khóa học thành công');
       loadCourses();
-      if (selectedCourse?._id === id) {
-        setSelectedCourse(null);
-        setLessons([]);
-        setExercises([]);
-      }
+      if (selectedCourseId === id) setSearchParams({});
     } catch (err) {
       toast.error(err.response?.data?.message || 'Xóa thất bại');
     }
@@ -440,7 +507,7 @@ export default function AdminContentManager() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
             <h1 className="text-lg font-bold text-gray-900">Quản lý nội dung</h1>
             <p className="text-gray-500 text-sm break-words min-w-0">
-              {selectedCourse ? `${selectedCourse.title} · ${lessons.length} bài học` : `${courses.length} khóa học`}
+              {selectedCourse ? selectedCourse.title : `${courses.length} khóa học`}
             </p>
           </div>
           {!selectedCourse && (
@@ -451,9 +518,7 @@ export default function AdminContentManager() {
               <FiPlus size={18} /> Thêm khóa học
             </button>
           )}
-          {selectedCourse && <button type="button" onClick={() => {
-            setSelectedCourse(null); setSelectedLesson(null); setLessons([]); setExercises([]); setSearchLesson(''); setLessonPage(1);
-          }} className="btn-secondary flex items-center gap-2 text-sm py-2"><FiArrowLeft size={16} /> Khóa học</button>}
+          {selectedCourse && <button type="button" onClick={() => setSearchParams({})} className="btn-secondary flex items-center gap-2 text-sm py-2"><FiArrowLeft size={16} /> Khóa học</button>}
         </div>
       </div>
 
@@ -473,10 +538,7 @@ export default function AdminContentManager() {
                   <div
                     key={course._id}
                     className="card p-4 hover:shadow-md transition-shadow cursor-pointer"
-                    onClick={() => {
-                      setSelectedCourse(course);
-                      setLessonPage(1);
-                    }}
+                    onClick={() => setSearchParams({ course: course._id })}
                   >
                     <div className="flex flex-col sm:flex-row justify-between items-start gap-3">
                       <div className="flex-1 min-w-0">
@@ -492,10 +554,7 @@ export default function AdminContentManager() {
                       </div>
                       <div className="flex gap-1 shrink-0" onClick={e => e.stopPropagation()}>
                         <button
-                          onClick={() => {
-                            setSelectedCourse(course);
-                            setLessonPage(1);
-                          }}
+                          onClick={() => setSearchParams({ course: course._id })}
                           className="text-blue-600 hover:text-blue-800 p-2 hover:bg-blue-50 rounded-lg transition-colors"
                           title="Xem chi tiết"
                         >
@@ -561,6 +620,34 @@ export default function AdminContentManager() {
       {/* Content - Course detail with lessons */}
       {selectedCourse && (
         <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+          <div className="shrink-0 space-y-3 border-b bg-white p-3 sm:px-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={openCreateLesson} className="btn-primary flex items-center gap-2">
+                <FiPlus size={16} /> Thêm bài học
+              </button>
+              <button type="button" onClick={() => setExamPickerCourse(selectedCourseId)} disabled={courseExams.courseId !== selectedCourseId || courseExams.loading || courseExams.error} className="btn-secondary flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50">
+                <FiPlus size={16} /> Thêm đề
+              </button>
+              <button type="button" onClick={() => openCourseAsStudent(selectedCourseId)} className="btn-secondary flex items-center gap-2">
+                <FiExternalLink size={16} /> Xem khóa học như học sinh
+              </button>
+            </div>
+            <nav aria-label="Nội dung khóa học" className="flex flex-wrap gap-2">
+              {[['lessons', `Bài học (${lessons.length})`], ['exams', `Đề (${exams.length})`]].map(([tab, label]) => (
+                <Link key={tab} to={`?course=${selectedCourseId}&tab=${tab}`} aria-current={activeTab === tab ? 'page' : undefined}
+                  className={`rounded-lg px-3 py-2 text-sm font-medium ${activeTab === tab ? 'bg-blue-100 text-blue-800' : 'text-gray-600 hover:bg-gray-100'}`}>
+                  {label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+          {activeTab === 'exams' ? (
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4">
+              <AdminCourseExamList courseId={selectedCourseId} exams={exams} loading={courseExams.loading} error={courseExams.error}
+                openedExam={openedCourseExamId} onOpen={setOpenedCourseExamId} onRemoved={handleExamRemoved} onVisibilityChanged={handleExamVisibilityChanged}
+                moving={movingCourseExam} onMove={handleMoveExam} />
+            </div>
+          ) : <>
           {/* Header when course selected */}
           <div className="bg-white border-b border-gray-200 px-3 py-3 sm:px-4 shrink-0">
             <div className="w-full">
@@ -601,19 +688,6 @@ export default function AdminContentManager() {
                   className="btn-secondary flex items-center gap-2 disabled:opacity-50"
                 >
                   <FiZap size={16} /> {autoCreatingLesson ? 'Đang tạo...' : 'Tạo tự động'}
-                </button>
-                <button
-                  onClick={openCreateLesson}
-                  className="btn-primary flex items-center gap-2"
-                >
-                  <FiPlus size={16} /> Thêm bài học
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openCourseAsStudent(selectedCourse._id)}
-                  className="btn-secondary flex items-center gap-2"
-                >
-                  <FiExternalLink size={16} /> Xem khóa học như học sinh
                 </button>
               </div>
             </div>
@@ -737,6 +811,9 @@ export default function AdminContentManager() {
             </div>
           </div>
 
+          </>}
+          {examPickerCourse === selectedCourseId && <CourseExamPicker courseId={selectedCourseId} addedExams={exams}
+            onAdded={handleExamAdded} onClose={() => setExamPickerCourse(null)} />}
           {/* Lesson detail modal */}
           {selectedLesson && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

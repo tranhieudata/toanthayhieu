@@ -1,14 +1,16 @@
 const Exam = require('../models/Exam');
 const ExamResult = require('../models/ExamResult');
 const Homework = require('../models/Homework');
-const Lesson = require('../models/Lesson');
+require('../models/Lesson');
 const Class = require('../models/Class');
 const ClassEnrollment = require('../models/ClassEnrollment');
+const Course = require('../models/Course');
 const SiteSettings = require('../models/SiteSettings');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
+const { isValidObjectId } = require('mongoose');
 const { teacherAnswerText, normalizeGradingReport, gradingPrompt } = require('../services/examGrading');
 
 // Sharing a paper does not create an assignment or require a class.
@@ -29,22 +31,29 @@ const createExamPrintLink = async (req, res) => {
   }
 };
 
-const getPublicExamPrint = async (req, res) => {
-  try {
-    if (!/^[a-f0-9]{36}$/.test(req.params.token)) return res.status(404).json({ message: 'Link đề không tồn tại' });
-    const exam = await Exam.findOne({ printShareToken: req.params.token });
-    if (!exam) return res.status(404).json({ message: 'Link đề không tồn tại' });
-    const paper = exam.examPackage;
-    // Explicitly select question fields so answers and teacher notes stay private.
-    const publicPaper = paper ? {
+function examQuestions(exam) {
+  const paper = exam.examPackage;
+  return {
+    title: exam.title,
+    description: exam.content,
+    pdfAttachments: exam.pdfAttachments,
+    examPackage: paper ? {
       title: paper.title,
       meta: paper.meta ? { schoolName: paper.meta.schoolName, schoolYear: paper.meta.schoolYear, examName: paper.meta.examName, grade: paper.meta.grade, duration: paper.meta.duration } : undefined,
       questions: {
         multipleChoice: (paper.questions?.multipleChoice || []).map(q => ({ number: q.number, question: q.question, options: q.options, points: q.points })),
         essay: (paper.questions?.essay || []).map(q => ({ number: q.number, question: q.question, points: q.points })),
       },
-    } : null;
-    res.json({ title: exam.title, description: exam.content, examPackage: publicPaper, pdfAttachments: exam.pdfAttachments, canViewAnswers: false });
+    } : null,
+  };
+}
+
+const getPublicExamPrint = async (req, res) => {
+  try {
+    if (!/^[a-f0-9]{36}$/.test(req.params.token)) return res.status(404).json({ message: 'Link đề không tồn tại' });
+    const exam = await Exam.findOne({ printShareToken: req.params.token });
+    if (!exam) return res.status(404).json({ message: 'Link đề không tồn tại' });
+    res.json({ ...examQuestions(exam), canViewAnswers: false });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -410,10 +419,44 @@ function normalizeExamForAdmin(examDoc) {
   };
 }
 
+async function courseExamSelection(courseId) {
+  const course = await Course.findById(courseId).select('exams hiddenExams').lean();
+  return { ids: course?.exams || [], hidden: new Set((course?.hiddenExams || []).map(String)) };
+}
+
+function sortCourseExams(exams, ids) {
+  const byId = new Map(exams.map(exam => [String(exam._id), exam]));
+  return ids.map(id => byId.get(String(id))).filter(Boolean);
+}
+
+async function courseExamPermits(courseId, examId, classId) {
+  if (!isValidObjectId(courseId) || !isValidObjectId(classId)) return false;
+  const [course, classroom] = await Promise.all([
+    Course.exists({ _id: courseId, exams: examId, hiddenExams: { $ne: examId } }),
+    Class.exists({ _id: classId, courses: courseId }),
+  ]);
+  return Boolean(course && classroom);
+}
+
+async function requiresExamSchedule(exam) {
+  if (exam.course || exam.lesson || exam.isTemplate || exam.classSchedules?.length) return true;
+  return Boolean(await Course.exists({ exams: exam._id }));
+}
+
 // GET /api/exams
 const getExams = async (req, res) => {
   try {
+    if (req.query.picker === 'true') {
+      const exams = await Exam.find()
+        .select('title isTemplate createdAt course level examPackage.meta.grade')
+        .populate('course', 'title')
+        .populate('level', 'name grade')
+        .sort({ createdAt: -1 })
+        .lean();
+      return res.json(exams);
+    }
     const filter = {};
+    let courseOrder;
     if (req.query.classId) {
       const homeworkExamIds = await Homework.distinct('sourceExam', { class: req.query.classId });
       filter.$or = [
@@ -425,6 +468,20 @@ const getExams = async (req, res) => {
     if (req.query.levelId) filter.level = req.query.levelId;
     if (req.query.isTemplate === 'true') filter.isTemplate = true;
     if (req.query.isTemplate === 'false') filter.isTemplate = false;
+    if (req.query.courseId) {
+      if (!isValidObjectId(req.query.courseId)) return res.status(400).json({ message: 'Mã khóa học không hợp lệ' });
+      const { ids, hidden } = await courseExamSelection(req.query.courseId);
+      courseOrder = ids;
+      filter._id = { $in: ids };
+      if (req.query.summary === 'true') {
+        const exams = await Exam.find(filter)
+          .select('title isTemplate classSchedules')
+          .populate('classSchedules.class', 'name')
+          .sort({ createdAt: -1 })
+          .lean();
+        return res.json(sortCourseExams(exams, ids).map(exam => ({ ...exam, isVisible: !hidden.has(String(exam._id)) })));
+      }
+    }
 
     const exams = await Exam.find(filter)
       .populate('course', 'title')
@@ -445,7 +502,7 @@ const getExams = async (req, res) => {
       if (!linked.some(cls => String(cls._id) === String(homework.class._id))) linked.push(homework.class);
       homeworkClasses.set(key, linked);
     });
-    res.json(exams.map(exam => ({
+    res.json((courseOrder ? sortCourseExams(exams, courseOrder) : exams).map(exam => ({
       ...normalizeExamForAdmin(exam),
       homeworkClasses: homeworkClasses.get(String(exam._id)) || [],
     })));
@@ -518,6 +575,7 @@ const deleteExam = async (req, res) => {
   try {
     await Exam.findByIdAndDelete(req.params.id);
     await ExamResult.deleteMany({ exam: req.params.id });
+    await Course.updateMany({ exams: req.params.id }, { $pull: { exams: req.params.id, hiddenExams: req.params.id } });
     res.json({ message: 'Đã xóa đề kiểm tra' });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -758,8 +816,13 @@ const submitExamImages = async (req, res) => {
 
     // Tìm lịch của lớp mà học sinh đã đăng ký
     let myClassId = null;
-    if (exam.classSchedules && exam.classSchedules.length > 0) {
-      const classIds = exam.classSchedules.map(s => s.class);
+    const { courseId, classId: requestedClass } = req.query;
+    if (courseId && !await courseExamPermits(courseId, exam._id, requestedClass)) {
+      return res.status(403).json({ message: 'Đề kiểm tra không có trong khóa học của lớp này' });
+    }
+    if (requestedClass || await requiresExamSchedule(exam)) {
+      const classIds = (exam.classSchedules || []).map(s => s.class)
+        .filter(classId => classId && (!requestedClass || String(classId) === requestedClass));
       const enrollment = await ClassEnrollment.findOne({
         student: req.user._id,
         class: { $in: classIds },
@@ -807,15 +870,33 @@ const submitExamImages = async (req, res) => {
 // GET /api/exams/student - học sinh xem danh sách đề của lớp mình
 const getStudentExams = async (req, res) => {
   try {
+    const { courseId } = req.query;
+    if (courseId && !isValidObjectId(courseId)) return res.status(400).json({ message: 'Mã khóa học không hợp lệ' });
     const enrollments = await ClassEnrollment.find({ student: req.user._id, status: 'approved' }).select('class');
-    const classIds = enrollments.map(e => e.class);
-    
+    let classIds = enrollments.map(e => e.class);
+    const filter = {};
+    let courseOrder;
+    let practiceClass;
+    if (courseId) {
+      const classes = await Class.find({ _id: { $in: classIds }, courses: courseId }).select('name').sort({ _id: 1 }).lean();
+      if (!classes.length) return res.status(403).json({ message: 'Bạn chưa được duyệt vào lớp học chứa khóa học này' });
+      classIds = classes.map(classroom => classroom._id);
+      practiceClass = classes[0];
+      const { ids, hidden } = await courseExamSelection(courseId);
+      courseOrder = ids.filter(id => !hidden.has(String(id)));
+      filter._id = { $in: courseOrder };
+      filter.$or = [{ 'classSchedules.class': { $in: classIds } }, { 'classSchedules.0': { $exists: false } }];
+    } else {
+      filter['classSchedules.class'] = { $in: classIds };
+    }
 
-    const exams = await Exam.find({ 'classSchedules.class': { $in: classIds } })
+    const query = Exam.find(filter)
       .populate('lesson', 'title')
       .populate('classSchedules.class', 'name')
-      .sort({ createdAt: -1 })
-      .select('-content -solutionImages -classPractices'); // không gửi nội dung ở danh sách
+      .sort({ createdAt: -1 });
+    const exams = await query.select(courseId
+      ? 'title lesson totalQuestions levels note classSchedules'
+      : '-content -solutionContent -solutionImages -examPackage -classPractices');
 
     const examIds = exams.map(e => e._id);
     const results = await ExamResult.find({ exam: { $in: examIds }, student: req.user._id })
@@ -830,16 +911,20 @@ const getStudentExams = async (req, res) => {
       const mySchedule = examObj.classSchedules?.find(s =>
         classIds.some(id => id.toString() === (s.class?._id?.toString() || s.class?.toString()))
       );
+      const practiceOnly = Boolean(courseId && !examObj.classSchedules?.length);
+      if (courseId && !mySchedule?.class && !practiceOnly) return null;
+      if (courseId) delete examObj.classSchedules;
       return {
         ...examObj,
-        class: mySchedule?.class || null,
+        ...(courseId && { practiceOnly }),
+        class: mySchedule?.class || (practiceOnly ? practiceClass : null),
         startDate: mySchedule?.startDate || null,
         endDate: mySchedule?.endDate || null,
-        myResult: resultMap[e._id.toString()] || null,
+        myResult: practiceOnly ? null : resultMap[e._id.toString()] || null,
       };
     });
     
-    res.json(data);
+    res.json(courseOrder ? sortCourseExams(data.filter(Boolean), courseOrder) : data.filter(Boolean));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -857,11 +942,17 @@ const getStudentExamDetail = async (req, res) => {
     // Tìm lịch của lớp học sinh
     const enrollments = await ClassEnrollment.find({ student: req.user._id, status: 'approved' }).select('class');
     const myClassIds = enrollments.map(e => e.class.toString());
-    const mySchedule = exam.classSchedules?.find(s =>
-      myClassIds.includes(s.class?._id?.toString() || s.class?.toString())
-    );
+    const { courseId, classId: requestedClass, preview } = req.query;
+    if (courseId && (!myClassIds.includes(requestedClass) || !await courseExamPermits(courseId, exam._id, requestedClass))) {
+      return res.status(403).json({ message: 'Bạn không có quyền xem đề này trong khóa học' });
+    }
+    const mySchedule = exam.classSchedules?.find(s => {
+      const classId = s.class?._id?.toString() || s.class?.toString();
+      return myClassIds.includes(classId) && (!requestedClass || classId === requestedClass);
+    });
 
-    if (exam.classSchedules?.length > 0 && !mySchedule)
+    const practicePreview = courseId && preview === 'true' && !exam.classSchedules?.length;
+    if (!mySchedule && !practicePreview && (requestedClass || await requiresExamSchedule(exam)))
       return res.status(403).json({ message: 'Bạn không có quyền xem đề này' });
 
     // Kiểm tra thời gian mở đề theo lịch lớp học sinh
@@ -875,8 +966,11 @@ const getStudentExamDetail = async (req, res) => {
       }
     }
 
+    if (preview === 'true') return res.json(examQuestions(exam));
+
     const result = await ExamResult.findOne({ exam: exam._id, student: req.user._id });
-    const { classPractices, sharedPractice, ...examData } = exam.toObject();
+    const { classPractices, sharedPractice, solutionContent, examPackage, ...examData } = exam.toObject();
+    if (courseId) delete examData.classSchedules;
     const assignedClassIds = new Set(exam.classSchedules.filter(schedule => schedule.class)
       .map(schedule => String(schedule.class._id)));
     const resultClassId = String(result?.class);
@@ -884,6 +978,7 @@ const getStudentExamDetail = async (req, res) => {
       ? resultClassId : String(mySchedule?.class?._id);
     res.json({
       ...examData,
+      examPackage: examQuestions(exam).examPackage,
       class: mySchedule?.class || null,
       sharedPractice: classPractices?.get(practiceClassId) || (assignedClassIds.size <= 1 ? sharedPractice : ''),
       startDate: mySchedule?.startDate || null,

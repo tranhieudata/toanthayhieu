@@ -1,48 +1,66 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import Navbar from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
-import { FiBookOpen, FiClock, FiPlay, FiLock, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
+import { FiBookOpen, FiClipboard, FiClock, FiPlay, FiLock, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
+import CourseStudentExamList from '../components/CourseStudentExamList';
+
+async function loadCourseList(path, params, signal) {
+  try {
+    const { data } = await api.get(path, { params, signal });
+    return { items: data, status: 200 };
+  } catch (error) {
+    return { items: [], status: error.response?.status || 0 };
+  }
+}
 
 export default function CourseDetailPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const { user, isAdmin } = useAuth();
-  const [course, setCourse] = useState(null);
-  const [lessons, setLessons] = useState([]);
-  const [hasAccess, setHasAccess] = useState(false);   // approved class enrollment
-  const [accessPending, setAccessPending] = useState(false); // pending class enrollment
-  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState(null);
 
   useEffect(() => {
-    const fetchCourse = api.get(`/courses/${id}`);
-    const fetchLessons = user
-      ? api.get(`/lessons?course=${id}`)
-          .then(r => ({ data: r.data, ok: true }))
-          .catch(err => ({ data: [], ok: false, status: err.response?.status }))
-      : Promise.resolve({ data: [], ok: false });
+    const controller = new AbortController();
+    const { signal } = controller;
+    setView(null);
 
-    Promise.all([fetchCourse, fetchLessons]).then(([courseRes, lessonsRes]) => {
-      setCourse(courseRes.data);
-      setLessons(lessonsRes.data);
-      setHasAccess(isAdmin || lessonsRes.ok);
-      // 403 means no approved access - check if pending
-      if (!lessonsRes.ok && lessonsRes.status === 403 && user) {
-        api.get('/class-enrollments/my')
-          .then(r => {
-            const pending = r.data.some(e =>
-              e.status === 'pending' &&
-              e.class?.courses?.some(c => (c._id || c) === id)
-            );
-            setAccessPending(pending);
-          })
-          .catch(() => {});
+    async function load() {
+      const empty = { items: [], status: 401 };
+      try {
+        const [courseResponse, lessons, exams] = await Promise.all([
+          api.get(`/courses/${id}`, { signal }),
+          user ? loadCourseList('/lessons', { course: id }, signal) : empty,
+          user ? loadCourseList(isAdmin ? '/exams' : '/exams/student', { courseId: id, ...(isAdmin && { summary: true }) }, signal) : empty,
+        ]);
+        if (signal.aborted) return;
+        const hasAccess = isAdmin || lessons.status === 200 || exams.status === 200;
+        let accessPending = false;
+        if (user && !hasAccess && (lessons.status === 403 || exams.status === 403)) {
+          const { items } = await loadCourseList('/class-enrollments/my', {}, signal);
+          accessPending = items.some(enrollment => enrollment.status === 'pending' &&
+            enrollment.class?.courses?.some(course => (course._id || course) === id));
+        }
+        if (!signal.aborted) setView({ id, course: courseResponse.data, lessons, exams, hasAccess, accessPending });
+      } catch (error) {
+        if (!signal.aborted) setView({ id, error: error.response?.status === 404 ? 'Không tìm thấy khóa học' : 'Không tải được khóa học' });
       }
-    }).finally(() => setLoading(false));
+    }
+
+    load();
+    return () => controller.abort();
   }, [id, user, isAdmin]);
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div></div>;
-  if (!course) return <div className="min-h-screen flex items-center justify-center text-gray-500">Không tìm thấy khóa học</div>;
+  if (view?.id !== id) return <div role="status" aria-label="Đang tải khóa học" className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600" /></div>;
+  if (view.error) return <div role="alert" className="min-h-screen flex items-center justify-center text-gray-500">{view.error}</div>;
+
+  const { course, lessons, exams, hasAccess, accessPending } = view;
+  const hasLessons = lessons.items.length > 0;
+  const visibleExams = exams.items.filter(exam => exam.isVisible !== false);
+  const hasExams = visibleExams.length > 0;
+  const showExams = hasExams && (!hasLessons || searchParams.get('tab') === 'exams');
+  const listsFailed = user && [lessons, exams].some(list => list.status === 0 || list.status >= 500);
 
   return (
     <div className="min-h-screen">
@@ -57,7 +75,8 @@ export default function CourseDetailPage() {
             <h1 className="text-3xl font-bold mt-3 mb-4">{course.title}</h1>
             <p className="text-gray-300 mb-4">{course.description}</p>
             <div className="flex flex-wrap gap-4 text-sm text-gray-400">
-              <span className="flex items-center gap-1"><FiBookOpen /> {course.totalLessons} bài học</span>
+              {hasLessons && <span className="flex items-center gap-1"><FiBookOpen /> {lessons.items.length} bài học</span>}
+              {hasExams && <span className="flex items-center gap-1"><FiClipboard /> {visibleExams.length} đề</span>}
               <span className="flex items-center gap-1"><FiClock /> {course.duration || 'Linh hoạt'}</span>
             </div>
           </div>
@@ -87,11 +106,23 @@ export default function CourseDetailPage() {
 
       {/* Content */}
       <div className="max-w-5xl mx-auto px-4 py-8">
-        {lessons.length > 0 ? (
+        {hasLessons && hasExams && (
+          <nav aria-label="Nội dung khóa học" className="mb-5 flex flex-wrap gap-2">
+            <Link to="?tab=lessons" aria-current={!showExams ? 'page' : undefined} className={!showExams ? 'btn-primary' : 'btn-secondary'}>Bài học ({lessons.items.length})</Link>
+            <Link to="?tab=exams" aria-current={showExams ? 'page' : undefined} className={showExams ? 'btn-primary' : 'btn-secondary'}>Đề luyện tập ({visibleExams.length})</Link>
+          </nav>
+        )}
+        {listsFailed && <p role="alert" className="mb-4 text-sm text-red-600">Một phần nội dung chưa tải được. Vui lòng tải lại trang.</p>}
+        {showExams ? (
+          <section aria-label="Đề luyện tập">
+            {!hasLessons && <h2 className="mb-4 text-xl font-bold">Đề luyện tập ({visibleExams.length})</h2>}
+            <CourseStudentExamList exams={visibleExams} courseId={id} isAdmin={isAdmin} />
+          </section>
+        ) : hasLessons ? (
           <div>
-            <h2 className="text-xl font-bold mb-4">Nội dung khóa học ({lessons.length} bài)</h2>
+            {!hasExams && <h2 className="mb-4 text-xl font-bold">Bài học ({lessons.items.length})</h2>}
             <div className="space-y-2">
-              {lessons.map((lesson, idx) => (
+              {lessons.items.map((lesson, idx) => (
                 <div key={lesson._id} className="flex items-center gap-3 p-4 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors">
                   <span className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-sm font-bold flex-shrink-0">{idx + 1}</span>
                   <div className="flex-1 min-w-0">
@@ -108,7 +139,9 @@ export default function CourseDetailPage() {
               ))}
             </div>
           </div>
-        ) : (
+        ) : hasAccess ? (
+          !listsFailed && <p className="card p-8 text-center text-gray-600">Khóa học chưa có bài học hoặc đề được mở cho bạn.</p>
+        ) : !listsFailed && (
           <div className="text-center py-16 card">
             <FiLock className="text-4xl text-gray-300 mx-auto mb-3" />
             <p className="text-gray-600 font-medium mb-1">Nội dung bị khóa</p>

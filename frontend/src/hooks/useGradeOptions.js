@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
+import { gradeNumber } from '../utils/classGrade';
 
-export function gradeNumber(level) {
-  if (Number.isInteger(level?.grade) && level.grade >= 1 && level.grade <= 12) return level.grade;
-  const match = String(level?.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().match(/^(?:(?:lop|khoi)\s*)?(\d{1,2})(?:\s|$)/i);
-  const grade = match ? Number(match[1]) : null;
-  return grade >= 1 && grade <= 12 ? grade : null;
-}
+export { gradeNumber };
 export function gradeOptions(levels) {
   const seen = new Set();
   return levels.filter(level => level.isActive !== false).map(level => ({ ...level, grade: gradeNumber(level) })).filter(level => level.grade && !seen.has(level.grade) && seen.add(level.grade));

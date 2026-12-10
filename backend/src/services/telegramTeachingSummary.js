@@ -82,7 +82,10 @@ async function executeSummaryJob(config, payload, invoke) {
   if (admin?.role !== 'admin' || admin.isActive === false) throw new Error('Tài khoản liên kết không còn quyền quản trị');
   const { target } = state.payload;
   const result = await invoke(require('../controllers/teachingSessionController').generateParentSummary, {
-    user: admin, body: { classId: target.event.classId, lessonId: target.event.lessonId, homeworkLinks: target.homeworkLinks },
+    user: admin, body: {
+      classId: target.event.classId, lessonId: target.event.lessonId, homeworkLinks: target.homeworkLinks,
+      date: target.event.date, startTime: target.event.startTime,
+    },
   });
   if (!result?.summary?.trim()) throw new Error('Chưa tạo được tóm tắt. Gõ /luubuoi để nhập thủ công.');
   const saved = await TelegramConversation.findOneAndUpdate(filter, { $set: { step: 'preview', 'payload.summary': result.summary.slice(0, 10000) } }, { new: true });

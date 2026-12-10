@@ -1,6 +1,32 @@
+function billingMonthKey(month, year) {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
+}
+
+function scheduledTuitionDates(schedules, month, year) {
+  const weekdays = new Set(schedules.map(schedule => schedule.dayOfWeek));
+  const dates = [];
+  for (const date = new Date(Date.UTC(year, month - 1, 1)); date.getUTCMonth() === month - 1; date.setUTCDate(date.getUTCDate() + 1)) {
+    if (weekdays.has(date.getUTCDay())) dates.push(date.toISOString().slice(0, 10));
+  }
+  return dates;
+}
+
+function tuitionBaseSessions({ month, year, totalSessions, holidaySessions = 0, scheduledDates, holidayDates = [] }, joinedOn) {
+  const period = billingMonthKey(month, year);
+  if (!joinedOn || joinedOn.slice(0, 7) < period) return null;
+  if (joinedOn.slice(0, 7) > period) return 0;
+
+  const holidaySet = new Set(holidayDates);
+  const scheduledFromJoin = scheduledDates.filter(date => date >= joinedOn && !holidaySet.has(date)).length;
+  const undatedHolidays = Math.max(0, holidaySessions - holidaySet.size);
+  const effectiveSessions = Math.max(0, totalSessions - holidaySessions);
+  return Math.min(effectiveSessions, Math.max(0, scheduledFromJoin - undatedHolidays));
+}
+
 function calculateTuition(record, adjustment) {
   const effectiveSessions = Math.max(0, record.totalSessions - (record.holidaySessions || 0));
-  const sessions = Math.max(0, effectiveSessions - (adjustment.absentSessions || 0) + (adjustment.extraSessions || 0));
+  const baseSessions = adjustment.baseSessions ?? effectiveSessions;
+  const sessions = Math.max(0, baseSessions - (adjustment.absentSessions || 0) + (adjustment.extraSessions || 0));
   const value = adjustment.discountValue || 0;
   const discount = adjustment.discountType === 'percent'
     ? Math.round(record.feePerSession * value / 100)
@@ -22,5 +48,5 @@ function isValidTuitionDiscount(discount) {
   );
 }
 
-module.exports = { calculateTuition, isValidTuitionDiscount, invalidDiscountMessage };
+module.exports = { calculateTuition, isValidTuitionDiscount, invalidDiscountMessage, scheduledTuitionDates, tuitionBaseSessions };
 

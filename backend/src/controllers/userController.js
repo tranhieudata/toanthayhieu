@@ -1,4 +1,5 @@
 const bcrypt = require('bcryptjs');
+const { randomBytes } = require('crypto');
 const User = require('../models/User');
 const Enrollment = require('../models/Enrollment');
 const TuitionRecord = require('../models/TuitionRecord');
@@ -7,6 +8,7 @@ const mongoose = require('mongoose');
 const { Profile } = require('../models/Community');
 const { ensureProfile } = require('../services/community');
 const { isValidTuitionDiscount, invalidDiscountMessage } = require('../services/tuitionAmounts');
+const { getStudentClassJoinDates, studentParticipationDay } = require('../services/classJoinDates');
 
 const getVietnamTodayRange = () => {
   const now = new Date();
@@ -24,21 +26,31 @@ const getVietnamTodayRange = () => {
 // GET /api/users (admin)
 const getUsers = async (req, res) => {
   try {
-    const { search, role, page = 1, limit = 20 } = req.query;
+    const { search, role, awaitingApproval, includeClassJoinDates, page = 1, limit = 20 } = req.query;
     const filter = {};
     if (role) filter.role = role;
+    if (awaitingApproval === 'true') filter.awaitingApproval = true;
     if (search) filter.$or = [
       { name: { $regex: search, $options: 'i' } },
       { email: { $regex: search, $options: 'i' } },
+      { phone: { $regex: search } },
     ];
     const total = await User.countDocuments(filter);
     const users = await User.find(filter)
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(Number(limit));
-    const profiles = await Profile.find({ user: { $in: users.map(user => user._id) } }).select('user energy').lean();
+    const studentIds = users.map(user => user._id);
+    const [profiles, joinDates] = await Promise.all([
+      Profile.find({ user: { $in: studentIds } }).select('user energy').lean(),
+      includeClassJoinDates === 'true' ? getStudentClassJoinDates(users) : null,
+    ]);
     const energyByUser = new Map(profiles.map(profile => [String(profile.user), profile.energy]));
-    res.json({ users: users.map(user => ({ ...user.toObject(), energy: energyByUser.get(String(user._id)) ?? 0 })), total, page: Number(page), pages: Math.ceil(total / limit) });
+    res.json({ users: users.map(user => ({
+      ...user.toObject(),
+      energy: energyByUser.get(String(user._id)) ?? 0,
+      ...(joinDates && { participatedOn: studentParticipationDay(user), classJoinDates: joinDates.get(String(user._id)) }),
+    })), total, page: Number(page), pages: Math.ceil(total / limit) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -155,7 +167,7 @@ const getAdminStats = async (req, res) => {
     ] = await Promise.all([
       User.countDocuments({ role: 'student' }),
       User.countDocuments({ role: 'student', isActive: true }),
-      User.countDocuments({ role: 'student', isActive: false }),
+      User.countDocuments({ role: 'student', isActive: false, awaitingApproval: { $ne: true } }),
       User.countDocuments(todayLoginFilter),
       User.find(todayLoginFilter)
         .select('name email avatar lastLoginAt loginCount isActive')
@@ -254,6 +266,7 @@ const updateStudentProfile = async (req, res) => {
 
     if (isActive !== undefined) {
       $set.isActive = Boolean(isActive);
+      if ($set.isActive) $set.awaitingApproval = false;
     }
 
     const filter = { _id: req.params.id };
@@ -268,17 +281,17 @@ const updateStudentProfile = async (req, res) => {
 
 const resetStudentPassword = async (req, res) => {
   try {
-    const DEFAULT_PASSWORD = 'toanthayhieu@123';
     const user = await User.findById(req.params.id).select('+password');
     if (!user) return res.status(404).json({ message: 'Không tìm thấy học sinh' });
     if (user.role !== 'student') return res.status(400).json({ message: 'Chỉ có thể reset mật khẩu học sinh' });
 
-    user.password = await bcrypt.hash(DEFAULT_PASSWORD, 12);
+    const temporaryPassword = randomBytes(12).toString('base64url');
+    user.password = await bcrypt.hash(temporaryPassword, 12);
     await user.save();
 
     res.json({
       message: 'Đã reset mật khẩu học sinh',
-      defaultPassword: DEFAULT_PASSWORD,
+      defaultPassword: temporaryPassword,
       user: { _id: user._id, name: user.name, email: user.email, role: user.role, isActive: user.isActive },
     });
   } catch (err) {

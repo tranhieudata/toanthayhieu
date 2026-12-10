@@ -27,7 +27,9 @@ function validateEntries(weekStart, entries) {
     if (typeof (entry.topic ?? '') !== 'string' || typeof (entry.note ?? '') !== 'string') throw new Error('Nội dung kế hoạch không hợp lệ');
     if ((entry.topic || '').length > 500 || (entry.note || '').length > 2000) throw new Error('Bài dự kiến tối đa 500 ký tự, ghi chú tối đa 2000 ký tự');
     if (entry.lesson && !mongoose.isValidObjectId(entry.lesson)) throw new Error('Bài dự kiến không hợp lệ');
-    return { class: entry.class, date: entry.date, startTime: entry.startTime, endTime: entry.endTime, lesson: entry.lesson || null, topic: (entry.topic || '').trim(), note: (entry.note || '').trim() };
+    if (entry.isHoliday != null && typeof entry.isHoliday !== 'boolean') throw new Error('Trạng thái nghỉ không hợp lệ');
+    if (entry.isHoliday && entry.lesson) throw new Error('Buổi nghỉ không được chọn bài học');
+    return { class: entry.class, date: entry.date, startTime: entry.startTime, endTime: entry.endTime, lesson: entry.lesson || null, isHoliday: entry.isHoliday === true, topic: entry.isHoliday ? '' : (entry.topic || '').trim(), note: (entry.note || '').trim() };
   });
 }
 

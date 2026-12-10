@@ -29,6 +29,7 @@ const teachingSessionSchema = new mongoose.Schema(
       default: 'planned',
     },
     summary: { type: String, default: '' },
+    summaryRetryAt: { type: Date, select: false },
     teacherNote: { type: String, default: '' },
     homeworks: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Homework' }],
     exams: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Exam' }],

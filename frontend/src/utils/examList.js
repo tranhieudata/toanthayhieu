@@ -1,3 +1,9 @@
+import { gradeNumber } from './classGrade.js';
+
+export function examGradeNumber(exam) {
+  return gradeNumber(exam.level) ?? gradeNumber({ name: exam.examPackage?.meta?.grade });
+}
+
 export function examGradeLabel(exam) {
   const name = exam.level?.name;
   if (name) return /^(khối|lớp)\s*/i.test(name) ? name.replace(/^(khối|lớp)\s*/i, 'Khối ') : `Khối ${name}`;
@@ -24,4 +30,16 @@ export function filterAndSortExams(exams, search, usage, sort) {
     const field = sort === 'updated' ? 'updatedAt' : 'createdAt';
     return (Date.parse(b[field]) || 0) - (Date.parse(a[field]) || 0);
   });
+}
+
+export function getExamTimeStatus(exam, now = new Date()) {
+  if (exam.startDate && new Date(exam.startDate) > now) return 'upcoming';
+  if (exam.endDate && new Date(exam.endDate) < now) return 'ended';
+  return 'active';
+}
+
+export function formatExamTime(date) {
+  const time = new Date(date);
+  const pad = value => String(value).padStart(2, '0');
+  return `${pad(time.getDate())}/${pad(time.getMonth() + 1)} ${pad(time.getHours())}:${pad(time.getMinutes())}`;
 }

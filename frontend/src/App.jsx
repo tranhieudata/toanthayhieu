@@ -1,10 +1,11 @@
-import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CommunityProvider } from './context/CommunityContext';
 import { ThemeProvider } from './context/ThemeContext';
 import CommunityPage from './pages/CommunityPage';
 import AdminCommunity from './pages/admin/AdminCommunity';
+import AccountSupportDialog from './components/AccountSupportDialog';
 
 // Public pages
 import HomePage from './pages/HomePage';
@@ -72,12 +73,26 @@ const GuestHomeRoute = () => {
   return <HomePage />;
 };
 
+function AccountAccess({ children }) {
+  const { user, loading, logout } = useAuth();
+  const navigate = useNavigate();
+  if (loading) return <div role="status" aria-label="Đang kiểm tra tài khoản" className="flex h-screen items-center justify-center"><div className="h-12 w-12 animate-spin rounded-full border-b-2 border-blue-600" /></div>;
+  if (user?.restriction) {
+    return <AccountSupportDialog reason={user.restriction} onLogout={() => {
+      logout();
+      navigate('/login', { replace: true });
+    }} />;
+  }
+  return children;
+}
+
 function App() {
   return (
     <AuthProvider>
       <ThemeProvider>
-      <CommunityProvider>
       <BrowserRouter>
+      <AccountAccess>
+      <CommunityProvider>
         <Toaster position="top-right" toastOptions={{ style: { background: 'var(--theme-surface)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)' } }} />
         <Routes>
           <Route path="/" element={<GuestHomeRoute />} />
@@ -127,8 +142,9 @@ function App() {
             <Route path="community" element={<AdminCommunity />} />
           </Route>
         </Routes>
-      </BrowserRouter>
       </CommunityProvider>
+      </AccountAccess>
+      </BrowserRouter>
       </ThemeProvider>
     </AuthProvider>
   );

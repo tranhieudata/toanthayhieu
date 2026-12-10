@@ -1,9 +1,12 @@
 const Class = require('../models/Class');
 const ClassEnrollment = require('../models/ClassEnrollment');
+const User = require('../models/User');
 const Homework = require('../models/Homework');
 const HomeworkSubmission = require('../models/HomeworkSubmission');
 const Exam = require('../models/Exam');
 const ExamResult = require('../models/ExamResult');
+const { isValidObjectId } = require('mongoose');
+const { isCalendarDate, getClassJoinDates, approveClassEnrollment } = require('../services/classJoinDates');
 
 // GET /api/classes
 const getClasses = async (req, res) => {
@@ -75,7 +78,10 @@ const getClassById = async (req, res) => {
     if (!cls) return res.status(404).json({ message: 'Không tìm thấy lớp học' });
 
     if (isAdmin) {
-      return res.json(cls);
+      const obj = cls.toObject();
+      const students = obj.students.filter(Boolean);
+      const joinDates = await getClassJoinDates(cls._id, students.map(student => student._id));
+      return res.json({ ...obj, students: students.map(student => ({ ...student, joinedOn: joinDates.get(String(student._id)) || '' })) });
     }
 
     const obj = cls.toObject();
@@ -104,6 +110,27 @@ const getClassById = async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+};
+
+// PATCH /api/classes/:id/students/:studentId/joined-on
+const updateStudentJoinDate = async (req, res) => {
+  try {
+    const { id, studentId } = req.params;
+    const { joinedOn } = req.body || {};
+    if (![id, studentId].every(isValidObjectId) || !isCalendarDate(joinedOn)) {
+      return res.status(400).json({ message: 'Ngày nhập học không hợp lệ' });
+    }
+    const cls = await Class.exists({ _id: id, students: studentId });
+    if (!cls) return res.status(404).json({ message: 'Học sinh không có trong lớp này' });
+    await ClassEnrollment.updateOne(
+      { class: id, student: studentId },
+      { $set: { joinedOn }, $setOnInsert: { status: 'approved', reviewedBy: req.user._id } },
+      { upsert: true }
+    );
+    return res.json({ joinedOn });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
   }
 };
 
@@ -253,6 +280,12 @@ const deleteClass = async (req, res) => {
 const addStudentToClass = async (req, res) => {
   try {
     const { studentId } = req.body;
+    const [classroom, student] = await Promise.all([
+      Class.findById(req.params.id).select('students'),
+      User.findById(studentId).select('name email createdAt'),
+    ]);
+    if (!classroom || !student) return res.status(404).json({ message: 'Không tìm thấy lớp học hoặc học sinh' });
+    await approveClassEnrollment(classroom._id, student, req.user._id, classroom.students.some(id => id.equals(student._id)));
     const cls = await Class.findByIdAndUpdate(
       req.params.id,
       { $addToSet: { students: studentId } },
@@ -267,12 +300,13 @@ const addStudentToClass = async (req, res) => {
 // DELETE /api/classes/:id/students/:studentId
 const removeStudentFromClass = async (req, res) => {
   try {
-    const cls = await Class.findByIdAndUpdate(
-      req.params.id,
+    const cls = await Class.findOneAndUpdate(
+      { _id: req.params.id, students: req.params.studentId },
       { $pull: { students: req.params.studentId } },
       { new: true }
     );
-    res.json(cls);
+    if (cls) await ClassEnrollment.deleteOne({ class: cls._id, student: req.params.studentId, status: 'approved' });
+    res.json(cls || await Class.findById(req.params.id));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -331,4 +365,4 @@ const toggleClassLesson = async (req, res) => {
   }
 };
 
-module.exports = { getClasses, getClassById, getClassStats, createClass, updateClass, deleteClass, addStudentToClass, removeStudentFromClass, toggleClassLesson };
+module.exports = { getClasses, getClassById, getClassStats, createClass, updateClass, deleteClass, addStudentToClass, removeStudentFromClass, toggleClassLesson, updateStudentJoinDate };

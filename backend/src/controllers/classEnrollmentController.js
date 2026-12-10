@@ -1,6 +1,8 @@
 const ClassEnrollment = require('../models/ClassEnrollment');
 const Class = require('../models/Class');
 const User = require('../models/User');
+const { localDay } = require('../utils/communityRules');
+const { joinedDay, approveClassEnrollment } = require('../services/classJoinDates');
 
 // POST /api/class-enrollments — học sinh đăng ký tham gia lớp
 const applyToClass = async (req, res) => {
@@ -54,7 +56,7 @@ const getAllEnrollments = async (req, res) => {
     const classIds = enrollments.map((enrollment) => enrollment.class).filter(Boolean);
     const reviewerIds = enrollments.map((enrollment) => enrollment.reviewedBy).filter(Boolean);
     const [students, classes, reviewers] = await Promise.all([
-      User.find({ _id: { $in: studentIds } }).select('name email avatar').lean(),
+      User.find({ _id: { $in: studentIds } }).select('name email avatar createdAt').lean(),
       Class.find({ _id: { $in: classIds } }).select('name').lean(),
       User.find({ _id: { $in: reviewerIds } }).select('name').lean(),
     ]);
@@ -66,6 +68,7 @@ const getAllEnrollments = async (req, res) => {
       const student = studentMap.get(String(enrollment.student));
       return {
         ...enrollment,
+        joinedOn: joinedDay(enrollment, student),
         student: student || enrollment.student,
         studentName: enrollment.studentName || student?.name || '',
         studentEmail: enrollment.studentEmail || student?.email || '',
@@ -106,6 +109,7 @@ const approveEnrollment = async (req, res) => {
     enrollment.status = 'approved';
     enrollment.reviewedBy = req.user._id;
     enrollment.reviewedAt = new Date();
+    enrollment.joinedOn = localDay(enrollment.reviewedAt);
     enrollment.adminNote = req.body.adminNote || '';
     await enrollment.save();
 
@@ -170,17 +174,10 @@ const adminAddStudent = async (req, res) => {
     const cls = await Class.findById(classId);
     if (!cls) return res.status(404).json({ message: 'Không tìm thấy lớp học' });
 
-    const student = await User.findById(studentId).select('name email');
+    const student = await User.findById(studentId).select('name email createdAt');
     if (!student) return res.status(404).json({ message: 'KhÃ´ng tÃ¬m tháº¥y há»c sinh' });
 
-    const enrollment = await ClassEnrollment.findOneAndUpdate(
-      { student: studentId, class: classId },
-      { student: studentId, class: classId, status: 'approved', reviewedBy: req.user._id, reviewedAt: new Date(), adminNote: 'Thêm trực tiếp bởi admin' },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-    enrollment.studentName = student.name || '';
-    enrollment.studentEmail = student.email || '';
-    await enrollment.save();
+    const enrollment = await approveClassEnrollment(classId, student, req.user._id, cls.students.some(id => id.equals(student._id)));
     await Class.findByIdAndUpdate(classId, { $addToSet: { students: studentId } });
     await enrollment.populate('student', 'name email avatar');
     res.status(201).json(enrollment);

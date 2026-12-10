@@ -57,7 +57,7 @@ export default function WeeklyTeachingSchedule({ classes }) {
     if (saving) return;
     const hasChanges = draft.some(entry => {
       const original = entries.find(item => entryKey(item) === entryKey(entry));
-      return entry.topic !== original?.topic || entry.note !== original?.note || (entry.lesson || '') !== (original?.lesson || '');
+      return entry.topic !== original?.topic || entry.note !== original?.note || (entry.lesson || '') !== (original?.lesson || '') || Boolean(entry.isHoliday) !== Boolean(original?.isHoliday);
     });
     if (hasChanges && !window.confirm('Đóng và bỏ các thay đổi chưa lưu?')) return;
     setEditing(false);
@@ -66,7 +66,7 @@ export default function WeeklyTeachingSchedule({ classes }) {
   const savePlan = async () => {
     setSaving(true);
     try {
-      const payload = draft.map(({ class: classId, date, startTime, endTime, lesson, topic, note }) => ({ class: classId, date, startTime, endTime, lesson: lesson || null, topic, note }));
+      const payload = draft.map(({ class: classId, date, startTime, endTime, lesson, topic, note, isHoliday }) => ({ class: classId, date, startTime, endTime, lesson: lesson || null, topic, note, isHoliday }));
       const { data } = await api.put('/teaching-sessions/week-plan', { weekStart, entries: payload });
       setSavedEntries(data.entries || []);
       setEditing(false);
@@ -78,8 +78,9 @@ export default function WeeklyTeachingSchedule({ classes }) {
   const updateEntry = (index, field, value) => setDraft(prev => prev.map((entry, i) => i === index ? { ...entry, [field]: value } : entry));
   const selectLesson = (index, lessonId) => setDraft(prev => prev.map((entry, i) => {
     if (i !== index) return entry;
+    if (lessonId === '__holiday__') return { ...entry, isHoliday: true, lesson: null, topic: '' };
     const lesson = classLessonGroups(classMap[entry.class], lessonsByCourse).flatMap(group => group.lessons).find(item => item._id === lessonId);
-    return { ...entry, lesson: lessonId || null, topic: lesson?.title || '' };
+    return { ...entry, isHoliday: false, lesson: lessonId || null, topic: lesson?.title || '' };
   }));
 
   return (
@@ -106,13 +107,16 @@ export default function WeeklyTeachingSchedule({ classes }) {
               return <div key={date} className={`rounded-lg border ${date === today ? 'border-blue-200 bg-blue-50/40' : 'border-gray-100 bg-gray-50/50'}`}>
                 <div className={`border-b px-2 py-2 text-xs font-semibold ${date === today ? 'text-blue-700' : 'text-gray-600'}`}>{label} <span className="font-normal">{shortDate(date)}</span>{date === today && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-blue-500" />}</div>
                 <div className="space-y-2 p-1.5">
-                  {dayEntries.map(entry => <Link key={entryKey(entry)} to={teachingSessionLink(entry)} className="block rounded-md border border-blue-100 bg-white p-2 text-xs hover:border-blue-300">
+                  {dayEntries.map(entry => {
+                    const Card = entry.isHoliday ? 'div' : Link;
+                    return <Card key={entryKey(entry)} to={entry.isHoliday ? undefined : teachingSessionLink(entry)} className={`block rounded-md border p-2 text-xs ${entry.isHoliday ? 'border-amber-200 bg-amber-50' : 'border-blue-100 bg-white hover:border-blue-300'}`}>
                     <p className="font-semibold text-blue-700">{entry.startTime}–{entry.endTime}</p>
                     <p className="mt-1 font-medium text-gray-800">{classMap[entry.class]?.name || 'Lớp học'}</p>
                     {entry.room && <p className="mt-0.5 truncate text-gray-400">{entry.room}</p>}
-                    <p className={`mt-1 line-clamp-2 ${entry.topic ? 'text-gray-600' : 'italic text-gray-400'}`}>{entry.topic || 'Chưa lên bài'}</p>
+                    <p className={`mt-1 line-clamp-2 ${entry.isHoliday ? 'font-medium text-amber-800' : entry.topic ? 'text-gray-600' : 'italic text-gray-400'}`}>{entry.isHoliday ? 'Nghỉ' : entry.topic || 'Chưa lên bài'}</p>
                     {entry.note && <p className="mt-1 line-clamp-2 text-amber-700">{entry.note}</p>}
-                  </Link>)}
+                    </Card>;
+                  })}
                   {!dayEntries.length && <p className="py-4 text-center text-xs text-gray-300">—</p>}
                 </div>
               </div>;
@@ -126,19 +130,20 @@ export default function WeeklyTeachingSchedule({ classes }) {
             {loading ? <p className="text-sm text-gray-500">Đang tải...</p> : error ? <p className="text-sm text-red-600">{error}</p> : !draft.length ? <p className="text-sm text-gray-500">Tuần này chưa có lịch dạy. Thêm lịch học trong mục Lớp học trước khi lập kế hoạch.</p> : draft.map((entry, index) => <div key={entryKey(entry)} className="rounded-lg border border-gray-200 p-3">
               <p className="mb-2 text-sm font-semibold text-gray-800">{DAYS[(new Date(`${entry.date}T00:00:00Z`).getUTCDay() + 6) % 7]} {shortDate(entry.date)} · {entry.startTime}–{entry.endTime} · {classMap[entry.class]?.name || 'Lớp học'}</p>
               <label className="block text-xs text-gray-500">Bài dự kiến
-                <select value={entry.lesson || (entry.topic ? '__legacy__' : '')} disabled={saving || loadingLessons || !!lessonError} onChange={e => selectLesson(index, e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50">
+                <select value={entry.isHoliday ? '__holiday__' : entry.lesson || (entry.topic ? '__legacy__' : '')} disabled={saving} onChange={e => selectLesson(index, e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50">
                   <option value="">{loadingLessons ? 'Đang tải bài học...' : 'Chọn bài từ khóa học của lớp'}</option>
+                  <option value="__holiday__">Nghỉ</option>
                   {!entry.lesson && entry.topic && <option value="__legacy__" disabled>Đã lưu trước đây: {entry.topic}</option>}
                   {entry.lesson && !classLessonGroups(classMap[entry.class], lessonsByCourse).some(group => group.lessons.some(lesson => lesson._id === entry.lesson)) && <option value={entry.lesson} disabled>{entry.topic || 'Bài đã lưu'} (không có trong danh sách hiện tại)</option>}
                   {classLessonGroups(classMap[entry.class], lessonsByCourse).map(group => <optgroup key={group.id} label={group.title}>{group.lessons.map(lesson => <option key={lesson._id} value={lesson._id}>{lesson.order ? `${lesson.order}. ` : ''}{lesson.title}</option>)}</optgroup>)}
                 </select>
               </label>
-              {!loadingLessons && !lessonError && !classLessonGroups(classMap[entry.class], lessonsByCourse).some(group => group.lessons.length) && <p className="mt-1 text-xs text-amber-700">Lớp chưa có bài học để chọn. Thêm khóa học hoặc bài học cho lớp trước.</p>}
-              <label className="mt-2 block text-xs text-gray-500">Chuẩn bị / ghi chú<textarea value={entry.note} maxLength={2000} disabled={saving} onChange={e => updateEntry(index, 'note', e.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800" /></label>
+              {!entry.isHoliday && !loadingLessons && !lessonError && !classLessonGroups(classMap[entry.class], lessonsByCourse).some(group => group.lessons.length) && <p className="mt-1 text-xs text-amber-700">Lớp chưa có bài học để chọn. Thêm khóa học hoặc bài học cho lớp trước.</p>}
+              <label className="mt-2 block text-xs text-gray-500">{entry.isHoliday ? 'Ghi chú buổi nghỉ' : 'Nội dung dự kiến và ghi chú cho tóm tắt'}<textarea value={entry.note} maxLength={2000} disabled={saving} onChange={e => updateEntry(index, 'note', e.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800" /></label>
             </div>)}
           </div>
           {lessonError && <p className="px-4 pb-3 text-sm text-red-600">{lessonError} <button type="button" onClick={() => setLessonReload(value => value + 1)} className="underline">Thử lại</button></p>}
-          <div className="flex justify-end gap-2 border-t p-4"><button type="button" onClick={closeEditor} disabled={saving} className="rounded-lg border px-4 py-2 text-sm text-gray-600">Đóng</button><button type="button" onClick={savePlan} disabled={saving || loading || loadingLessons || !!lessonError || !!error || !draft.length} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"><FiSave />{saving ? 'Đang lưu...' : 'Lưu kế hoạch tuần'}</button></div>
+          <div className="flex justify-end gap-2 border-t p-4"><button type="button" onClick={closeEditor} disabled={saving} className="rounded-lg border px-4 py-2 text-sm text-gray-600">Đóng</button><button type="button" onClick={savePlan} disabled={saving || loading || !!error || !draft.length} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"><FiSave />{saving ? 'Đang lưu...' : 'Lưu kế hoạch tuần'}</button></div>
         </div>
       </div>}
     </section>

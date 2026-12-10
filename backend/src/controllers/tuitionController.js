@@ -1,7 +1,33 @@
 const TuitionRecord = require('../models/TuitionRecord');
 const Class = require('../models/Class');
 const User = require('../models/User');
-const { calculateTuition } = require('../services/tuitionAmounts');
+const WeeklyTeachingPlan = require('../models/WeeklyTeachingPlan');
+const { isValidObjectId } = require('mongoose');
+const { calculateTuition, scheduledTuitionDates, tuitionBaseSessions } = require('../services/tuitionAmounts');
+const { getClassJoinDates } = require('../services/classJoinDates');
+
+const getPlannedTuitionHolidays = async (req, res) => {
+  try {
+    const { classId } = req.query;
+    const month = Number(req.query.month);
+    const year = Number(req.query.year);
+    if (!isValidObjectId(classId) || !Number.isInteger(month) || month < 1 || month > 12 ||
+        !Number.isInteger(year) || year < 1900 || year > 9999) {
+      return res.status(400).json({ message: 'Lớp hoặc tháng học phí không hợp lệ' });
+    }
+    const period = `${year}-${String(month).padStart(2, '0')}`;
+    const plans = await WeeklyTeachingPlan.find({
+      entries: { $elemMatch: { class: classId, isHoliday: true, date: { $gte: `${period}-01`, $lte: `${period}-31` } } },
+    }).select('entries').lean();
+    const holidays = plans.flatMap(plan => plan.entries
+      .filter(entry => String(entry.class) === classId && entry.isHoliday && entry.date.startsWith(period))
+      .map(({ date, startTime, endTime, note }) => ({ date, startTime, endTime, note })));
+    holidays.sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+    res.json(holidays);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
 
 // GET /api/tuition?classId=&month=&year=
 const getTuitionRecord = async (req, res) => {
@@ -35,12 +61,32 @@ const getTuitionRecord = async (req, res) => {
 // POST /api/tuition  — create or replace a tuition record for class+month+year
 const upsertTuitionRecord = async (req, res) => {
   try {
-    const { classId, month, year, totalSessions, holidaySessions, feePerSession, studentAdjustments, note } = req.body;
+    const { classId, month, year, totalSessions, holidaySessions, holidayDates, feePerSession, studentAdjustments, note } = req.body;
     if (!classId || !month || !year || totalSessions == null || feePerSession == null) {
       return res.status(400).json({ message: 'Thiếu thông tin bắt buộc' });
     }
 
-    const existingRecord = await TuitionRecord.findOne({ class: classId, month: Number(month), year: Number(year) });
+    const period = { month: Number(month), year: Number(year) };
+    if (!Number.isInteger(period.month) || period.month < 1 || period.month > 12 ||
+        !Number.isInteger(period.year) || period.year < 1900 || period.year > 9999) {
+      return res.status(400).json({ message: 'Tháng hoặc năm học phí không hợp lệ' });
+    }
+    const [existingRecord, classroom] = await Promise.all([
+      TuitionRecord.findOne({ class: classId, ...period }),
+      Class.findById(classId).select('students schedules').lean(),
+    ]);
+    if (!classroom) return res.status(404).json({ message: 'Không tìm thấy lớp học' });
+
+    const scheduledDates = existingRecord?.scheduledDates ?? scheduledTuitionDates(classroom.schedules || [], period.month, period.year);
+    const holidayCount = Number(holidaySessions) || 0;
+    const datedHolidays = holidayDates ?? (existingRecord?.holidayDates || []).slice(0, holidayCount);
+    if (!Array.isArray(datedHolidays) || new Set(datedHolidays).size !== datedHolidays.length ||
+        datedHolidays.length > holidayCount || datedHolidays.some(date => !scheduledDates.includes(date))) {
+      return res.status(400).json({ message: 'Ngày nghỉ phải thuộc lịch của tháng và không vượt số buổi nghỉ' });
+    }
+    const billing = { ...period, scheduledDates, holidayDates: datedHolidays, totalSessions: Number(totalSessions), holidaySessions: holidayCount };
+    const roster = new Set((classroom.students || []).map(String));
+    const joinDates = await getClassJoinDates(classId, [...roster]);
     const existingAdjustmentByStudent = new Map(
       (existingRecord?.studentAdjustments || []).map((adj) => [
         String(adj.student?._id || adj.student),
@@ -61,10 +107,14 @@ const upsertTuitionRecord = async (req, res) => {
       const studentId = a.student?._id || a.student;
       const previous = existingAdjustmentByStudent.get(String(studentId));
       const discount = previous || discountsByStudent.get(String(studentId));
+      const inClass = roster.has(String(studentId));
+      const joinedOn = inClass ? joinDates.get(String(studentId)) || '' : previous?.joinedOn || '';
       return {
         student: studentId,
         studentName: a.studentName || a.name || a.student?.name || '',
         studentEmail: a.studentEmail || a.email || a.student?.email || '',
+        joinedOn,
+        baseSessions: inClass ? tuitionBaseSessions(billing, joinedOn) : previous?.baseSessions ?? null,
         absentSessions: Number(a.absentSessions) || 0,
         extraSessions: Number(a.extraSessions) || 0,
         discountType: discount?.discountType ?? 'fixed',
@@ -76,13 +126,10 @@ const upsertTuitionRecord = async (req, res) => {
     });
 
     const record = await TuitionRecord.findOneAndUpdate(
-      { class: classId, month: Number(month), year: Number(year) },
+      { class: classId, ...period },
       {
         class: classId,
-        month: Number(month),
-        year: Number(year),
-        totalSessions: Number(totalSessions),
-        holidaySessions: Number(holidaySessions) || 0,
+        ...billing,
         feePerSession: Number(feePerSession),
         studentAdjustments: adjustments,
         note: note || '',
@@ -243,4 +290,4 @@ const getRevenueReport = async (req, res) => {
   }
 };
 
-module.exports = { getTuitionRecord, upsertTuitionRecord, listTuitionRecords, deleteTuitionRecord, updateClassFee, getRevenueReport, updateTuitionPayment };
+module.exports = { getTuitionRecord, upsertTuitionRecord, listTuitionRecords, deleteTuitionRecord, updateClassFee, getRevenueReport, updateTuitionPayment, getPlannedTuitionHolidays };

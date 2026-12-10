@@ -4,6 +4,7 @@ const FacebookStrategy = require('passport-facebook').Strategy;
 const LocalStrategy = require('passport-local').Strategy;
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
+const { pendingStudentFields } = require('../utils/studentAccount');
 
 passport.serializeUser((user, done) => {
   done(null, user.id);
@@ -62,6 +63,7 @@ if (googleClientId && googleClientSecret && !googleClientId.startsWith('your_'))
                 email: profile.emails[0].value,
                 avatar: profile.photos[0]?.value,
                 role: 'student',
+                ...pendingStudentFields,
               });
             }
           }
@@ -104,6 +106,7 @@ if (facebookAppId && facebookAppSecret && !facebookAppId.startsWith('your_')) {
                 email: profile.emails?.[0]?.value || `fb_${profile.id}@placeholder.com`,
                 avatar: profile.photos?.[0]?.value,
                 role: 'student',
+                ...pendingStudentFields,
               });
             }
           }

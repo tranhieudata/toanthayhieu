@@ -8,6 +8,7 @@ const { validateWeekStart, validateEntries, getWeeklyTeachingPlan, saveWeeklyTea
 const { getTeachingSessions } = require('../src/controllers/teachingSessionController');
 const { sessionDayRange } = require('../src/services/teachingSessionDates');
 const { syncWeeklyTeachingSessions } = require('../src/services/syncWeeklyTeachingSessions');
+const { getPlannedTuitionHolidays } = require('../src/controllers/tuitionController');
 
 beforeEach(t => {
   t.mock.method(Class, 'find', () => ({ select: async () => [] }));
@@ -155,4 +156,25 @@ test('sync reuses an existing draft for the same date, lesson and class', async 
   assert.equal(sessions[0]._id, 'existing');
   assert.equal(sessions[0].teacherNote, 'Teacher note');
   assert.equal(sessions[0].startTime, entry.startTime);
+});
+
+test('a holiday removes the matching draft and appears only in its class and billing month', async t => {
+  const planned = { ...entry, lesson: 'lesson-a' };
+  const sessions = mockSessionStore(t);
+  await syncWeeklyTeachingSessions('2026-11-02', [planned], 'admin');
+  const [holiday] = validateEntries('2026-11-02', [{ ...entry, isHoliday: true }]);
+  assert.equal(holiday.lesson, null);
+  assert.equal(holiday.topic, '');
+  assert.throws(() => validateEntries('2026-11-02', [{ ...holiday, lesson: classId }]));
+  await syncWeeklyTeachingSessions('2026-11-02', [holiday], 'admin');
+  assert.equal(sessions.length, 0);
+
+  t.mock.method(WeeklyTeachingPlan, 'find', () => ({
+    select() { return this; },
+    lean: async () => [{ entries: [holiday, entry, { ...holiday, date: '2026-10-31' }, { ...holiday, class: 'other' }] }],
+  }));
+  const res = response();
+  await getPlannedTuitionHolidays({ query: { classId, month: '11', year: '2026' } }, res);
+  assert.equal(res.code, 200);
+  assert.deepEqual(res.data, [{ date: entry.date, startTime: entry.startTime, endTime: entry.endTime, note: entry.note }]);
 });

@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import AccountSupportDialog from '../components/AccountSupportDialog';
 import { FiMail, FiLock, FiLogIn, FiPhone } from 'react-icons/fi';
 import { FaGoogle, FaFacebook } from 'react-icons/fa';
 
@@ -12,6 +13,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [loginMode, setLoginMode] = useState('email');
+  const [showPasswordHelp, setShowPasswordHelp] = useState(false);
   const { register, handleSubmit, formState: { errors } } = useForm();
 
   const onSubmit = async (data) => {
@@ -22,6 +24,7 @@ export default function LoginPage() {
         : { phone: data.phone, password: data.password };
       const res = await api.post('/auth/login', payload);
       login(res.data.token, res.data.user);
+      if (res.data.user.restriction) return;
       toast.success('Đăng nhập thành công!');
       navigate(res.data.user.role === 'admin' ? '/admin' : '/dashboard');
     } catch (err) {
@@ -102,6 +105,9 @@ export default function LoginPage() {
               />
             </div>
             {errors.password && <p className="text-red-500 text-xs mt-1">{errors.password.message}</p>}
+            <button type="button" onClick={() => setShowPasswordHelp(true)} className="mt-2 text-sm font-medium text-blue-600 hover:underline">
+              Quên mật khẩu?
+            </button>
           </div>
 
           <button type="submit" disabled={loading} className="btn-primary w-full flex items-center justify-center gap-2">
@@ -115,7 +121,7 @@ export default function LoginPage() {
 
         <div className="space-y-3">
           <a
-            href={`${import.meta.env.VITE_API_BASE_URL}/api/auth/google`}
+            href={`${api.defaults.baseURL}/auth/google`}
             className="flex items-center justify-center gap-3 w-full border border-gray-300 rounded-lg px-4 py-2 hover:bg-gray-50 transition-colors text-sm font-medium"
           >
             <FaGoogle className="text-red-500" /> Đăng nhập với Google
@@ -133,6 +139,7 @@ export default function LoginPage() {
           <Link to="/register" className="text-blue-600 font-medium hover:underline">Đăng ký ngay</Link>
         </p>
       </div>
+      {showPasswordHelp && <AccountSupportDialog reason="forgotPassword" onDismiss={() => setShowPasswordHelp(false)} />}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import renderMathInElement from 'katex/contrib/auto-render';
 import 'katex/dist/katex.min.css';
 import 'quill/dist/quill.snow.css';
 
-const tags = new Set('p br h1 h2 h3 h4 h5 h6 strong b em i u s sub sup blockquote pre code ol ul li a img span div'.split(' '));
+const tags = new Set('p br h1 h2 h3 h4 h5 h6 strong b em i u s sub sup blockquote pre code ol ul li a img span div table thead tbody tfoot tr th td'.split(' '));
 
 // Keep rich text formatting while removing executable HTML before public rendering.
 export function renderArticleContent(html) {
@@ -14,7 +14,7 @@ export function renderArticleContent(html) {
     if (!tags.has(node.localName)) { node.replaceWith(...node.childNodes); continue; }
     for (const attr of Array.from(node.attributes)) {
       const { name, value } = attr;
-      const allowed = ['href', 'src', 'alt', 'width', 'height', 'class', 'data-value', 'data-list', 'style'].includes(name);
+      const allowed = ['href', 'src', 'alt', 'width', 'height', 'class', 'data-value', 'data-list', 'style', 'rowspan', 'colspan'].includes(name);
       if (!allowed || (['href', 'src'].includes(name) && !/^(https?:\/\/|\/(?!\/)|#)/i.test(value.trim()))) node.removeAttribute(name);
       if (name === 'class') node.className = value.split(/\s+/).filter(c => /^ql-(?:align-(?:center|right|justify)|indent-[1-8]|formula|syntax|code-block(?:-container)?)$/.test(c)).join(' ');
       if (name === 'style') {

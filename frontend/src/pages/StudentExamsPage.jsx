@@ -4,25 +4,13 @@ import api from '../api/axios';
 import Navbar from '../components/Navbar';
 import { useTheme } from '../context/ThemeContext';
 import { StudyPageHeading, StudyEmptyState } from '../components/StudyPageHeading';
+import { getExamTimeStatus, formatExamTime } from '../utils/examList';
 import { FiClipboard, FiCheckCircle, FiClock, FiAward, FiLock } from 'react-icons/fi';
 
 const STATUS_CONFIG = {
   graded: { label: 'Đã chấm', color: 'bg-green-100 text-green-700', icon: <FiCheckCircle className="inline mr-1" /> },
   pending: { label: 'Chờ chấm', color: 'bg-yellow-100 text-yellow-700', icon: <FiClock className="inline mr-1" /> },
 };
-
-function getTimeStatus(exam) {
-  const now = new Date();
-  if (exam.startDate && new Date(exam.startDate) > now) return 'upcoming';
-  if (exam.endDate && new Date(exam.endDate) < now) return 'ended';
-  return 'active';
-}
-
-function fmtDate(d) {
-  const dt = new Date(d);
-  const pad = n => String(n).padStart(2, '0');
-  return `${pad(dt.getDate())}/${pad(dt.getMonth()+1)} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
-}
 
 function ScoreBadge({ result }) {
   if (!result) return <span className="text-xs text-gray-400">Chưa nộp</span>;
@@ -87,7 +75,7 @@ export default function StudentExamsPage() {
                   {classExams.map(exam => {
                     const result = exam.myResult;
                     const statusCfg = result ? STATUS_CONFIG[result.status] || STATUS_CONFIG.pending : null;
-                    const timeStatus = getTimeStatus(exam);
+                    const timeStatus = getExamTimeStatus(exam);
                     const isUpcoming = timeStatus === 'upcoming';
                     const isEnded = timeStatus === 'ended';
                     const CardEl = isUpcoming ? 'div' : Link;
@@ -127,9 +115,9 @@ export default function StudentExamsPage() {
                             {(exam.startDate || exam.endDate) && (
                               <p className="text-xs text-gray-400 mt-1 flex items-center gap-1">
                                 <FiClock size={10} />
-                                {isUpcoming && exam.startDate && `Mở lúc: ${fmtDate(exam.startDate)}`}
-                                {isEnded && exam.endDate && `Đã đóng lúc: ${fmtDate(exam.endDate)}`}
-                                {!isUpcoming && !isEnded && exam.endDate && `Hết hạn: ${fmtDate(exam.endDate)}`}
+                                {isUpcoming && exam.startDate && `Mở lúc: ${formatExamTime(exam.startDate)}`}
+                                {isEnded && exam.endDate && `Đã đóng lúc: ${formatExamTime(exam.endDate)}`}
+                                {!isUpcoming && !isEnded && exam.endDate && `Hết hạn: ${formatExamTime(exam.endDate)}`}
                               </p>
                             )}
                             {exam.note && <p className="text-xs text-gray-400 mt-1 italic">{exam.note}</p>}

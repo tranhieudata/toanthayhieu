@@ -1,9 +1,10 @@
 import { useEffect, useState, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
 import Navbar from '../components/Navbar';
 import ExamGradingReport from '../components/ExamGradingReport';
+import { ExamQuestionBody } from '../components/ExamInlinePreview';
 import { useTheme } from '../context/ThemeContext';
 import '../styles/study-pages.css';
 import toast from 'react-hot-toast';
@@ -207,6 +208,10 @@ function SharedPracticeSection({ exam, result }) {
 export default function StudentExamDetailPage() {
   const { theme } = useTheme();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const courseId = searchParams.get('course');
+  const classId = searchParams.get('classId');
+  const backUrl = courseId ? `/courses/${encodeURIComponent(courseId)}?tab=exams` : '/exams';
   const { user } = useAuth();
   const [exam, setExam] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -217,13 +222,19 @@ export default function StudentExamDetailPage() {
   const [levelColors, setLevelColors] = useState({}); // { levelName: 'text-... bg-... border-...' }
 
   useEffect(() => {
-    api.get(`/exams/student/${id}`)
-      .then(r => setExam(r.data))
-      .catch(err => setError(err.response?.data?.message || 'Không tải được đề'))
-      .finally(() => setLoading(false));
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    setError('');
+    setPendingImages([]);
+    setSubmitted(false);
+    api.get(`/exams/student/${id}`, { params: { classId: classId || undefined, courseId: courseId || undefined }, signal })
+      .then(r => { if (!signal.aborted) setExam(r.data); })
+      .catch(err => { if (!signal.aborted) setError(err.response?.data?.message || 'Không tải được đề'); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
 
     // Load difficulty levels colors
-    api.get('/settings')
+    api.get('/settings', { signal })
       .then(r => {
         const colorMap = {};
         (r.data.difficultyLevels || []).forEach(level => {
@@ -231,10 +242,11 @@ export default function StudentExamDetailPage() {
           const borderClass = level.bgColor?.replace('-100', '-200') || 'border-gray-200';
           colorMap[level.name] = `${level.textColor} ${level.bgColor} border-${borderClass.replace('border-', '')}`;
         });
-        setLevelColors(colorMap);
+        if (!signal.aborted) setLevelColors(colorMap);
       })
       .catch(() => {});
-  }, [id]);
+    return () => controller.abort();
+  }, [id, classId, courseId]);
 
   // Xử lý LaTeX đồng bộ bằng useMemo (không cần setTimeout, tránh race condition)
   const processedExamContent = useMemo(() => processLatexContent(exam?.content), [exam?.content]);
@@ -276,7 +288,9 @@ export default function StudentExamDetailPage() {
         uploadedUrls.push(data.url);
       }
       // Gửi danh sách URL
-      const { data: result } = await api.post(`/exams/student/${id}/submit`, { imageUrls: uploadedUrls });
+      const { data: result } = await api.post(`/exams/student/${id}/submit`, { imageUrls: uploadedUrls }, {
+        params: { classId: classId || undefined, courseId: courseId || undefined },
+      });
       setExam(prev => ({ ...prev, myResult: result }));
       setPendingImages([]);
       setSubmitted(true);
@@ -302,7 +316,7 @@ export default function StudentExamDetailPage() {
       <Navbar />
       <div className="max-w-2xl mx-auto px-4 py-16 text-center">
         <p className="text-red-500 font-medium">{error}</p>
-        <Link to="/exams" className="mt-4 inline-block text-sm text-blue-600 hover:underline">← Quay lại</Link>
+        <Link to={backUrl} className="mt-4 inline-block text-sm text-blue-600 hover:underline">← Quay lại</Link>
       </div>
     </div>
   );
@@ -327,8 +341,8 @@ export default function StudentExamDetailPage() {
       <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
         {/* Header */}
         <div>
-          <Link to="/exams" className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-4">
-            <FiArrowLeft /> Đề kiểm tra của tôi
+          <Link to={backUrl} className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-4">
+            <FiArrowLeft /> {courseId ? 'Đề luyện tập trong khóa học' : 'Đề kiểm tra của tôi'}
           </Link>
           <h1 className="text-2xl font-bold text-gray-900">{exam.title}</h1>
           <div className="flex flex-wrap gap-3 mt-2 text-sm text-gray-500">
@@ -580,6 +594,8 @@ export default function StudentExamDetailPage() {
               />
             </div>
           </div>
+        ) : !exam.pdfAttachments?.length && exam.examPackage?.questions ? (
+          <div className="card p-5"><ExamQuestionBody paper={exam} /></div>
         ) : !exam.pdfAttachments?.length ? (
           <div className="bg-white rounded-xl border border-dashed border-gray-300 p-8 text-center text-gray-400 text-sm">
             Giáo viên chưa cập nhật nội dung đề

@@ -19,6 +19,7 @@ const userSchema = new mongoose.Schema(
     facebookId: { type: String },
     phone: { type: String, default: '' },
     isActive: { type: Boolean, default: true },
+    awaitingApproval: { type: Boolean, default: false },
     lastLoginAt: { type: Date },
     loginCount: { type: Number, default: 0 },
   },

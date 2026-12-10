@@ -28,8 +28,17 @@ export const AuthProvider = ({ children }) => {
     const unsubscribe = subscribeAuthChanges(() => {
       if (getAuthToken() !== currentToken.current) syncSession();
     });
+    const interceptor = api.interceptors.response.use(undefined, error => {
+      const token = currentToken.current;
+      const code = error.response?.data?.code;
+      if (error.response?.status === 403 && (code === 'ACCOUNT_PENDING_APPROVAL' || code === 'ACCOUNT_LOCKED') &&
+          token && getAuthToken() === token && error.config?.headers?.Authorization === `Bearer ${token}`) {
+        setUser(current => current?.role === 'student' ? { _id: current._id, role: current.role, restriction: code } : current);
+      }
+      return Promise.reject(error);
+    });
     syncSession();
-    return () => { active = false; unsubscribe(); };
+    return () => { active = false; unsubscribe(); api.interceptors.response.eject(interceptor); };
   }, []);
 
   const login = (token, userData) => {

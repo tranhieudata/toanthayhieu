@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
@@ -9,7 +9,6 @@ import { FaGoogle, FaFacebook } from 'react-icons/fa';
 
 export default function RegisterPage() {
   const { login } = useAuth();
-  const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const { register, handleSubmit, watch, formState: { errors } } = useForm();
 
@@ -18,8 +17,6 @@ export default function RegisterPage() {
     try {
       const res = await api.post('/auth/register', { name: data.name, phone: data.phone, email: data.email, password: data.password });
       login(res.data.token, res.data.user);
-      toast.success('Đăng ký thành công! Vui lòng đăng ký tham gia lớp học.');
-      navigate('/classes');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Đăng ký thất bại');
     } finally {
@@ -39,7 +36,7 @@ export default function RegisterPage() {
         
 
         <div className="space-y-3">
-          <a href={`${import.meta.env.VITE_API_BASE_URL}/api/auth/google`} className="flex items-center justify-center gap-3 w-full border border-gray-300 rounded-lg px-4 py-2 hover:bg-gray-50 transition-colors text-sm font-medium">
+          <a href={`${api.defaults.baseURL}/auth/google`} className="flex items-center justify-center gap-3 w-full border border-gray-300 rounded-lg px-4 py-2 hover:bg-gray-50 transition-colors text-sm font-medium">
             <FaGoogle className="text-red-500" /> Đăng ký với Google
           </a>
           {/* <a href={`${import.meta.env.VITE_API_BASE_URL}/api/auth/facebook`} className="flex items-center justify-center gap-3 w-full bg-blue-700 text-white rounded-lg px-4 py-2 hover:bg-blue-800 transition-colors text-sm font-medium">

@@ -460,8 +460,9 @@ export default function DashboardPage() {
                         return (
                           <div key={course._id}>
                             {/* Course row */}
+                            <div className="flex flex-wrap items-center">
                             <button
-                              className="w-full flex items-center gap-3 px-5 py-3 hover:bg-gray-50 transition-colors text-left"
+                              className="min-w-0 flex-1 flex items-center gap-3 px-5 py-3 hover:bg-gray-50 transition-colors text-left"
                               onClick={() => toggleCourse(enrollment._id, course._id, key)}
                             >
                               {course.thumbnail ? (
@@ -473,11 +474,8 @@ export default function DashboardPage() {
                               )}
                               <div className="flex-1 min-w-0">
                                 <p className="font-medium text-gray-900 text-sm">{course.title}</p>
-                                <p className="text-xs text-gray-400">
-                                  {isOpen && !isLoading
-                                    ? `${lessons.length} bài học mở`
-                                    : `${course.totalLessons || 0} bài học`}
-                                </p>
+                                {isOpen && !isLoading && lessons.length > 0 && <p className="text-xs text-gray-400">{lessons.length} bài học mở</p>}
+                                {!isOpen && course.totalLessons > 0 && <p className="text-xs text-gray-400">{course.totalLessons} bài học</p>}
                               </div>
                               {isLoading ? (
                                 <div className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin flex-shrink-0" />
@@ -487,6 +485,8 @@ export default function DashboardPage() {
                                 <FiChevronRight className="text-gray-400 flex-shrink-0" />
                               )}
                             </button>
+                              <Link to={`/courses/${course._id}`} className="my-2 mr-5 shrink-0 text-sm font-semibold text-blue-600 hover:underline">Mở khóa học</Link>
+                            </div>
 
                             {/* Lessons list */}
                             {isOpen && !isLoading && (
@@ -494,7 +494,7 @@ export default function DashboardPage() {
                                 {lessons.length === 0 ? (
                                   <div className="flex items-center gap-2 px-6 py-3 text-sm text-gray-400">
                                     <FiLock className="text-gray-300" />
-                                    Chưa có bài học nào được mở cho lớp của bạn
+                                    Mở khóa học để xem nội dung được giao
                                   </div>
                                 ) : lessons.map((lesson, idx) => (
                                   <Link

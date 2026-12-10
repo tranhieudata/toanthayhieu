@@ -346,6 +346,8 @@ export default function AdminTeachingSessions() {
         classId: summaryClassId,
         lessonId: summaryLessonId,
         homeworkLinks,
+        date: sessionDate,
+        startTime: currentSession?.startTime || sessionStartTime,
       });
       if (summaryClassId !== selectedClassId || summaryLessonId !== (selectedLessonId || planner?.lesson?._id || planner?.suggestedLesson?._id)) return;
       setForm((prev) => ({ ...prev, summary: data.summary || prev.summary }));
@@ -383,7 +385,7 @@ export default function AdminTeachingSessions() {
         plannedLesson: selectedLessonId,
         actualLesson: selectedLessonId,
         status: form.status,
-        summary: form.summary,
+        ...(!currentSession || form.summary !== (currentSession.summary || '') ? { summary: form.summary } : {}),
         teacherNote: form.teacherNote,
         homeworks: (planner?.homeworks || []).map((homework) => homework._id),
         printablePdfs: [],

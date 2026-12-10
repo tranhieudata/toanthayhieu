@@ -8,7 +8,7 @@ async function syncWeeklyTeachingSessions(weekStart, entries, userId) {
   const existing = await TeachingSession.find({ date: { $gte: from, $lt: until } });
   const claimed = new Set();
   const selectedKeys = [];
-  for (const entry of entries.filter(item => item.lesson)) {
+  for (const entry of entries.filter(item => item.lesson && !item.isHoliday)) {
     const key = `${weekStart}:${entry.class}:${entry.date}:${entry.startTime}`;
     selectedKeys.push(key);
     const current = existing.find(item => item.weeklyPlanKey === key)

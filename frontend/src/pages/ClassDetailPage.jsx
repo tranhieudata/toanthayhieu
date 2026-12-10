@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
 import Navbar from '../components/Navbar';
@@ -126,9 +126,10 @@ export default function ClassDetailPage() {
               {classData.courses.map(course => (
                 <div key={course._id} className="card">
                   {/* Course header */}
+                  <div className="flex flex-wrap items-center">
                   <button
                     onClick={() => handleExpandCourse(course._id)}
-                    className="w-full p-4 flex justify-between items-center hover:bg-gray-50 transition-colors"
+                    className="min-w-0 flex-1 p-4 flex justify-between items-center hover:bg-gray-50 transition-colors"
                   >
                     <div className="text-left flex-1">
                       <h3 className="font-bold text-gray-900">{course.title}</h3>
@@ -145,6 +146,8 @@ export default function ClassDetailPage() {
                       <FiChevronDown size={20} className="text-gray-600" />
                     )}
                   </button>
+                    <Link to={`/courses/${course._id}`} className="my-2 mr-4 shrink-0 text-sm font-semibold text-blue-600 hover:underline">Mở khóa học</Link>
+                  </div>
 
                   {/* Lessons list */}
                   {expandedCourse === course._id && (
@@ -207,7 +210,7 @@ export default function ClassDetailPage() {
                           </div>
                         ))
                       ) : (
-                        <div className="p-3 text-center text-gray-400">Chưa có bài học nào</div>
+                        <div className="p-3 text-center text-gray-500">Mở khóa học để xem nội dung được giao.</div>
                       )}
                     </div>
                   )}

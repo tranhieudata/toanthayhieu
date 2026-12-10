@@ -11,6 +11,7 @@ const classEnrollmentSchema = new mongoose.Schema(
     adminNote: { type: String, default: '' },
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     reviewedAt: { type: Date },
+    joinedOn: { type: String },
   },
   { timestamps: true }
 );

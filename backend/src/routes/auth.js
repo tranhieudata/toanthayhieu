@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const passport = require('passport');
 const { register, login, getMe, changePassword, oauthCallback } = require('../controllers/authController');
-const { protect } = require('../middleware/auth');
+const { authenticate, protect } = require('../middleware/auth');
 const multer = require('multer');
 const { updateProfile } = require('../controllers/profileController');
 const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 }, fileFilter: (req, file, cb) => {
@@ -12,7 +12,7 @@ const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSiz
 
 router.post('/register', register);
 router.post('/login', login);
-router.get('/me', protect, getMe);
+router.get('/me', authenticate, getMe);
 router.put('/me', protect, (req, res, next) => {
   if (!req.user.isActive) return res.status(403).json({ message: 'Tài khoản không hoạt động' });
   avatarUpload.single('avatar')(req, res, error => {

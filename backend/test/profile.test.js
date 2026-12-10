@@ -35,12 +35,15 @@ test('account settings API with isolated MongoDB', { timeout: 60000 }, async t =
     const app = express(); app.use(express.json());
     app.use('/api/auth', require('../src/routes/auth'));
     app.use('/api/community', require('../src/routes/community'));
+    app.use('/api/users', require('../src/routes/users'));
+    app.use('/api/classes', require('../src/routes/classes'));
     app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
     server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
     const base = `http://127.0.0.1:${server.address().port}`;
     async function request(user, method, route, body) {
       const multipart = body instanceof FormData;
-      const r = await fetch(base + route, { method, headers: { ...(user ? { Authorization: `Bearer ${jwt.sign({ id: String(user._id) }, process.env.JWT_SECRET, { expiresIn: '1h' })}` } : {}), ...(!multipart && body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? multipart ? body : JSON.stringify(body) : undefined });
+      const token = typeof user === 'string' ? user : user && jwt.sign({ id: String(user._id) }, process.env.JWT_SECRET, { expiresIn: '1h' });
+      const r = await fetch(base + route, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(!multipart && body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? multipart ? body : JSON.stringify(body) : undefined });
       return { status: r.status, data: r.headers.get('content-type')?.includes('application/json') ? await r.json() : await r.arrayBuffer() };
     }
     const image = () => {
@@ -139,6 +142,44 @@ test('account settings API with isolated MongoDB', { timeout: 60000 }, async t =
       await User.updateOne({ _id: b._id }, { isActive: false });
       assert.equal((await request(b, 'PUT', '/api/auth/me', { name: 'Không được' })).status, 403);
       assert.equal((await request(b, 'PUT', '/api/auth/change-password', { currentPassword: 'OldPassword2026!', newPassword: 'OtherPassword2026!' })).status, 403);
+    });
+    await t.test('self-registered students require approval and a later lock restricts existing sessions', async () => {
+      const credentials = { email: 'pending@profile.invalid', password: 'PendingPassword2026!' };
+      const registration = await request(null, 'POST', '/api/auth/register', { ...credentials, name: 'Học sinh mới', phone: '0900000001', isActive: true });
+      assert.equal(registration.status, 201);
+      const { user, token } = registration.data;
+      const route = `/api/users/${user._id}`;
+      assert.equal(user.restriction, 'ACCOUNT_PENDING_APPROVAL');
+      assert.equal((await request(token, 'GET', '/api/auth/me')).data.user.restriction, 'ACCOUNT_PENDING_APPROVAL');
+      const login = await request(null, 'POST', '/api/auth/login', { phone: '0900000001', password: credentials.password });
+      assert.equal(login.data.user.restriction, 'ACCOUNT_PENDING_APPROVAL');
+      for (const path of ['/api/users/me/enrollments', '/api/classes', '/api/community/access']) {
+        const response = await request(login.data.token, 'GET', path);
+        assert.equal(response.status, 403);
+        assert.equal(response.data.code, 'ACCOUNT_PENDING_APPROVAL');
+      }
+      const pending = await request(admin, 'GET', '/api/users?role=student&awaitingApproval=true&search=0900000001');
+      assert.deepEqual(pending.data.users.map(student => student._id), [user._id]);
+      assert.equal((await request(a, 'PUT', route, { isActive: true })).status, 403);
+      const approval = await request(admin, 'PUT', route, { isActive: true });
+      assert.equal(approval.data.awaitingApproval, false);
+      assert.equal((await request(token, 'GET', '/api/users/me/enrollments')).status, 200);
+      const stream = await fetch(`${base}/api/community/events`, {
+        headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000),
+      });
+      assert.equal(stream.status, 200);
+      assert.equal((await request(admin, 'PUT', route, { isActive: false })).status, 200);
+      assert.match(await stream.text(), /access-revoked/);
+      assert.equal((await request(token, 'GET', '/api/users/me/enrollments')).data.code, 'ACCOUNT_LOCKED');
+      assert.equal((await request(token, 'GET', '/api/auth/me')).data.user.restriction, 'ACCOUNT_LOCKED');
+      assert.equal((await request(null, 'POST', '/api/auth/login', credentials)).data.user.restriction, 'ACCOUNT_LOCKED');
+      assert.equal((await request(admin, 'PUT', route, { isActive: true })).status, 200);
+      const reset = await request(admin, 'POST', `${route}/reset-password`);
+      assert.equal(reset.status, 200);
+      assert.equal((await request(null, 'POST', '/api/auth/login', credentials)).status, 400);
+      const recovered = await request(null, 'POST', '/api/auth/login', { ...credentials, password: reset.data.defaultPassword });
+      assert.equal(recovered.status, 200);
+      assert.equal(recovered.data.user.restriction, undefined);
     });
   } finally {
     if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }

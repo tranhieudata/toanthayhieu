@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
-import { setAuthToken } from '../utils/authSession';
 
 export default function OAuthSuccess() {
   const [params] = useSearchParams();
@@ -11,16 +10,20 @@ export default function OAuthSuccess() {
 
   useEffect(() => {
     const token = params.get('token');
-    const role = params.get('role');
-    if (token) {
-      setAuthToken(token);
-      api.get('/auth/me').then((res) => {
-        login(token, res.data.user);
-        navigate(role === 'admin' ? '/admin' : '/dashboard', { replace: true });
-      });
-    } else {
-      navigate('/login');
+    if (!token) {
+      navigate('/login', { replace: true });
+      return;
     }
+    const controller = new AbortController();
+    api.get('/auth/me', { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+      .then(({ data: { user } }) => {
+        if (controller.signal.aborted) return;
+        login(token, user);
+        const destination = user.restriction ? '/login' : user.role === 'admin' ? '/admin' : '/dashboard';
+        navigate(destination, { replace: true });
+      })
+      .catch(() => { if (!controller.signal.aborted) navigate('/login', { replace: true }); });
+    return () => controller.abort();
   }, []);
 
   return (

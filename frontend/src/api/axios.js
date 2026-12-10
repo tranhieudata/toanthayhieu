@@ -10,7 +10,7 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const token = getAuthToken();
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (token && !config.headers.Authorization) config.headers.Authorization = `Bearer ${token}`;
   // Để browser tự set Content-Type (kèm boundary) khi gửi FormData
   if (config.data instanceof FormData) {
     delete config.headers['Content-Type'];

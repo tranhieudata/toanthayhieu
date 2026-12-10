@@ -43,7 +43,7 @@ async function eventsForDate(date) {
     const entry = { class: session.class, date, startTime: session.startTime, endTime: session.endTime };
     if (!entries.has(slotKey(entry))) entries.set(slotKey(entry), entry);
   }
-  return [...entries.entries()].map(([key, entry]) => {
+  return [...entries.entries()].filter(([, entry]) => !entry.isHoliday).map(([key, entry]) => {
     const cls = byClass.get(idOf(entry.class));
     const session = sessions.find(item => item.weeklyPlanKey === key)
       || sessions.find(item => idOf(item.class) === idOf(entry.class) && item.startTime === entry.startTime);

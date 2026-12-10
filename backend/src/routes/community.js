@@ -17,6 +17,7 @@ const { communityAccess } = require('../services/communityAccess');
 const { deleteStory } = require('../services/storyCleanup');
 const { ensureStoryPublishing } = require('../services/storyPublishing');
 const { student: gardenReview } = require('../controllers/gardenReviewController');
+const { studentAccountRestriction } = require('../utils/studentAccount');
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const fail = (message, status = 400) => { const err = new Error(message); err.status = status; throw err; };
 const id = value => { if (typeof value !== 'string' || !mongoose.isValidObjectId(value)) fail('Mã không hợp lệ'); return value; };
@@ -69,7 +70,10 @@ router.get('/events', (req, res) => {
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.flushHeaders();
   res.write('data: {"type":"connected"}\n\n');
-  const unsubscribe = subscribe(req.user._id, res, async () => (await communityAccess(req.user)).allowed);
+  const unsubscribe = subscribe(req.user._id, res, async () => {
+    const user = await User.findById(req.user._id).select('role isActive awaitingApproval');
+    return user && !studentAccountRestriction(user) && (await communityAccess(user)).allowed;
+  });
   const heartbeat = setInterval(() => res.write(': heartbeat\n\n'), 25000);
   // Reauthenticate periodically rather than keeping a revoked session open forever.
   const expiry = setTimeout(() => res.end(), 5 * 60000);

@@ -167,6 +167,19 @@ function getEntityId(entity) {
   return entity?._id || entity || '';
 }
 
+function classStudentRows(detail, enrollments) {
+  const roster = new Map((detail.students || []).map(student => [String(getEntityId(student)), student]));
+  const rows = enrollments.map(enrollment => {
+    const studentId = String(getEntityId(enrollment.student));
+    const student = roster.get(studentId);
+    roster.delete(studentId);
+    return { ...enrollment, joinedOn: student?.joinedOn || enrollment.joinedOn };
+  });
+  return [...rows, ...Array.from(roster, ([studentId, student]) => ({
+    _id: studentId, student, joinedOn: student.joinedOn,
+  }))];
+}
+
 function StudentScoreChart({ scores, color = 'blue' }) {
   const barColor = color === 'emerald' ? 'bg-emerald-500' : 'bg-blue-500';
   const softColor = color === 'emerald' ? 'bg-emerald-50 border-emerald-100' : 'bg-blue-50 border-blue-100';
@@ -305,6 +318,14 @@ export default function AdminClasses() {
 
   const removeSch = (i) => setForm(f => ({ ...f, schedules: f.schedules.filter((_, idx) => idx !== i) }));
 
+  const fetchClassRoster = async (classId) => {
+    const [detailRes, enrollRes] = await Promise.all([
+      api.get(`/classes/${classId}`),
+      api.get(`/class-enrollments?classId=${classId}&status=approved`),
+    ]);
+    return { detail: detailRes.data, rows: classStudentRows(detailRes.data, enrollRes.data.enrollments || []) };
+  };
+
   // --- Detail view ---
   const openClassDetail = async (cls, tab = 'lessons') => {
     setSelectedClass(cls);
@@ -318,11 +339,7 @@ export default function AdminClasses() {
     setLastAutoScheduleSnapshot(null);
     setClassStats(null);
     try {
-      const [detailRes, enrollRes] = await Promise.all([
-        api.get(`/classes/${cls._id}`),
-        api.get(`/class-enrollments?classId=${cls._id}&status=approved`),
-      ]);
-      const detail = detailRes.data;
+      const { detail, rows } = await fetchClassRoster(cls._id);
       setClassDetail(detail);
 
       const lessonSettings = {};
@@ -335,7 +352,7 @@ export default function AdminClasses() {
       });
       setClassLessonSettings(lessonSettings);
       setLessonScheduleDrafts(scheduleDrafts);
-      setClassEnrollments(enrollRes.data.enrollments || []);
+      setClassEnrollments(rows);
 
       const lessonsMap = {};
       const expanded = {};
@@ -445,8 +462,8 @@ export default function AdminClasses() {
     try {
       await api.post('/class-enrollments/admin-add', { classId: selectedClass._id, studentId });
       toast.success('Đã thêm học sinh vào lớp');
-      const { data } = await api.get(`/class-enrollments?classId=${selectedClass._id}&status=approved`);
-      setClassEnrollments(data.enrollments || []);
+      const { rows } = await fetchClassRoster(selectedClass._id);
+      setClassEnrollments(rows);
       setClassStats(null);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Lỗi thêm học sinh');
@@ -459,8 +476,8 @@ export default function AdminClasses() {
     try {
       await api.post('/class-enrollments/admin-remove', { classId: selectedClass._id, studentId });
       toast.success('Đã xóa học sinh khỏi lớp');
-      const { data } = await api.get(`/class-enrollments?classId=${selectedClass._id}&status=approved`);
-      setClassEnrollments(data.enrollments || []);
+      const { rows } = await fetchClassRoster(selectedClass._id);
+      setClassEnrollments(rows);
       setClassStats(null);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Lỗi xóa học sinh');
@@ -830,7 +847,7 @@ export default function AdminClasses() {
                     className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
                   ><FiUserPlus /> Thêm học sinh</button>
                 </div>
-                <div className="card overflow-hidden">
+                <div className="card overflow-x-auto">
                   {classEnrollments.length === 0 ? (
                     <div className="p-8 text-center text-gray-500">
                       <FiUsers size={40} className="mx-auto mb-3 text-gray-300" />
@@ -840,7 +857,7 @@ export default function AdminClasses() {
                     <table className="w-full text-sm">
                       <thead className="bg-gray-50 border-b">
                         <tr>
-                          {['#', 'Học sinh', 'Email', 'Ngày tham gia', ''].map(h => (
+                          {['#', 'Học sinh', 'Email', 'Ngày nhập học', ''].map(h => (
                             <th key={h} className="text-left px-4 py-3 font-medium text-gray-600">{h}</th>
                           ))}
                         </tr>
@@ -868,7 +885,7 @@ export default function AdminClasses() {
                                 </div>
                               </td>
                               <td className="px-4 py-3 text-gray-500">{studentEmail || '-'}</td>
-                              <td className="px-4 py-3 text-gray-400">{new Date(en.createdAt).toLocaleDateString('vi-VN')}</td>
+                              <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{en.joinedOn ? en.joinedOn.split('-').reverse().join('/') : 'Chưa đặt'}</td>
                               <td className="px-4 py-3">
                                 <button
                                   onClick={() => handleAdminRemoveStudent(studentId, studentName)}

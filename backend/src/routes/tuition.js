@@ -9,12 +9,14 @@ const {
   updateClassFee,
   getRevenueReport,
   updateTuitionPayment,
+  getPlannedTuitionHolidays,
 } = require('../controllers/tuitionController');
 
 router.use(protect, adminOnly);
 
 router.get('/revenue', getRevenueReport);
 router.get('/list', listTuitionRecords);
+router.get('/planned-holidays', getPlannedTuitionHolidays);
 router.get('/', getTuitionRecord);
 router.post('/', upsertTuitionRecord);
 router.patch('/class-fee', updateClassFee);

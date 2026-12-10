@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
 import StudentEnergyEditor from '../../components/StudentEnergyEditor';
+import StudentJoinDateEditor from '../../components/StudentJoinDateEditor';
 import { parseDiscountValue } from '../../utils/tuitionDiscount';
 import { FiSearch, FiTrash2, FiPlus, FiX, FiCopy, FiUser, FiEdit2, FiRefreshCw } from 'react-icons/fi';
 
 const DEFAULT_PASSWORD = 'toanthayhieu@123';
 const EMPTY_DISCOUNT = { discountType: 'fixed', discountValue: '' };
 const discountNumber = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 20 });
+const formatDay = day => day ? day.split('-').reverse().join('/') : '—';
 
 function sameDiscount(saved, submitted) {
   return saved?.discountType === submitted.discountType && saved?.discountValue === submitted.discountValue;
@@ -76,9 +79,11 @@ function generateEmail(name) {
 }
 
 export default function AdminStudents() {
+  const [searchParams] = useSearchParams();
   const [users, setUsers] = useState([]);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState('');
+  const [onlyAwaitingApproval, setOnlyAwaitingApproval] = useState(false);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
@@ -95,15 +100,17 @@ export default function AdminStudents() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [resetInfo, setResetInfo] = useState(null);
   const [energyStudent, setEnergyStudent] = useState(null);
+  const [joinDateStudent, setJoinDateStudent] = useState(null);
 
   const load = (s = search, p = page) => {
     setLoading(true);
-    const params = new URLSearchParams({ role: 'student', page: p, limit: 20 });
+    const params = new URLSearchParams({ role: 'student', page: p, limit: 20, includeClassJoinDates: 'true' });
     if (s) params.set('search', s);
+    if (onlyAwaitingApproval) params.set('awaitingApproval', 'true');
     api.get(`/users?${params}`).then(res => { setUsers(res.data.users); setTotal(res.data.total); }).catch(() => toast.error('Chưa tải được danh sách học sinh')).finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(); }, [page]);
+  useEffect(() => { load(); }, [page, onlyAwaitingApproval]);
 
   const handleDelete = async (id) => {
     if (!confirm('Xóa học sinh này?')) return;
@@ -155,8 +162,9 @@ export default function AdminStudents() {
   const handleToggleActive = async (user) => {
     try {
       await api.put(`/users/${user._id}`, { isActive: !user.isActive });
-      toast.success('Cập nhật thành công');
-      load();
+      toast.success(user.awaitingApproval ? 'Đã duyệt tài khoản' : user.isActive ? 'Đã khóa tài khoản' : 'Đã mở khóa tài khoản');
+      if (onlyAwaitingApproval && users.length === 1 && page > 1) setPage(page - 1);
+      else load();
     } catch { toast.error('Có lỗi xảy ra'); }
   };
 
@@ -211,7 +219,7 @@ export default function AdminStudents() {
       setResetInfo({
         name: user.name,
         email: user.email,
-        defaultPassword: data.defaultPassword || DEFAULT_PASSWORD,
+        defaultPassword: data.defaultPassword,
       });
       toast.success('Đã reset mật khẩu');
     } catch (err) {
@@ -228,29 +236,38 @@ export default function AdminStudents() {
         </button>
       </div>
 
-      <div className="relative mb-4">
-        <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-        <input
-          className="input-field pl-9 max-w-sm"
-          placeholder="Tìm theo tên hoặc email..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && load(search, 1)}
-        />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="relative w-full max-w-sm">
+          <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            className="input-field pl-9"
+            placeholder="Tìm theo tên, email hoặc số điện thoại..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') page === 1 ? load(search, 1) : setPage(1); }}
+          />
+        </div>
+        <label className="flex items-center gap-2 text-sm text-gray-700">
+          <input type="checkbox" checked={onlyAwaitingApproval} onChange={e => {
+            setOnlyAwaitingApproval(e.target.checked);
+            setPage(1);
+          }} />
+          Chỉ hiện tài khoản chờ duyệt
+        </label>
       </div>
 
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 border-b">
             <tr>
-              {['Học sinh', 'Email', 'Ngày tham gia', 'Login gần nhất', 'Số lần', 'Năng lượng', 'Trạng thái', 'Thao tác'].map(h => (
+              {['Học sinh', 'Email', 'Ngày tham gia', 'Ngày nhập học', 'Login gần nhất', 'Số lần', 'Năng lượng', 'Trạng thái', 'Thao tác'].map(h => (
                 <th key={h} className="text-left px-4 py-3 font-medium text-gray-600">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y">
             {loading ? (
-              <tr><td colSpan={8} className="text-center py-8 text-gray-400">Đang tải...</td></tr>
+              <tr><td colSpan={9} className="text-center py-8 text-gray-400">Đang tải...</td></tr>
             ) : users.map(u => (
               <tr key={u._id} className="hover:bg-gray-50">
                 <td className="px-4 py-3">
@@ -270,15 +287,35 @@ export default function AdminStudents() {
                     </div>
                   </div>
                 </td>
-                <td className="px-4 py-3 text-gray-600">{u.email}</td>
-                <td className="px-4 py-3 text-gray-600">{new Date(u.createdAt).toLocaleDateString('vi-VN')}</td>
+                <td className="px-4 py-3 text-gray-600">
+                  {u.email}
+                  {u.phone && <div className="text-xs text-gray-500">{u.phone}</div>}
+                </td>
+                <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{formatDay(u.participatedOn)}</td>
+                <td className="px-4 py-3 text-gray-600">
+                  {u.classJoinDates?.length ? (
+                    <div className="flex items-center gap-2">
+                      <ul className="space-y-1 text-xs">
+                        {u.classJoinDates.slice(0, 2).map(group => <li key={group.classId}>{group.className} · {formatDay(group.joinedOn)}</li>)}
+                        {u.classJoinDates.length > 2 && <li>+{u.classJoinDates.length - 2} lớp</li>}
+                      </ul>
+                      <button type="button" title="Sửa ngày nhập học" aria-label={`Sửa ngày nhập học của ${u.name}`}
+                        onClick={() => setJoinDateStudent(u)} className="shrink-0 rounded p-2 text-blue-600 hover:bg-blue-50"><FiEdit2 /></button>
+                    </div>
+                  ) : <span className="text-xs text-gray-500">Chưa vào lớp</span>}
+                </td>
                 <td className="px-4 py-3 text-gray-600">{formatLastLogin(u.lastLoginAt)}</td>
                 <td className="px-4 py-3 text-gray-600">{u.loginCount || 0}</td>
                 <td className="px-4 py-3"><div className="flex items-center gap-2 whitespace-nowrap"><span className="font-semibold text-amber-700">{(u.energy ?? 0).toLocaleString('vi-VN')} ⚡</span><button type="button" className="rounded p-2 text-blue-600 hover:bg-blue-50" aria-label={`Điều chỉnh năng lượng của ${u.name}`} title="Điều chỉnh năng lượng" onClick={() => setEnergyStudent(u)}><FiEdit2 /></button></div></td>
                 <td className="px-4 py-3">
-                  <button onClick={() => handleToggleActive(u)} className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium cursor-pointer ${u.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
-                    {u.isActive ? 'Hoạt động' : 'Bị khóa'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 whitespace-nowrap">
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${u.awaitingApproval ? 'bg-yellow-100 text-yellow-800' : u.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
+                      {u.awaitingApproval ? 'Chờ duyệt' : u.isActive ? 'Hoạt động' : 'Bị khóa'}
+                    </span>
+                    <button type="button" onClick={() => handleToggleActive(u)} className="text-xs font-medium text-blue-600 hover:underline">
+                      {u.awaitingApproval ? 'Duyệt' : u.isActive ? 'Khóa' : 'Mở khóa'}
+                    </button>
+                  </div>
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
@@ -308,6 +345,15 @@ export default function AdminStudents() {
       )}
 
       {energyStudent && <StudentEnergyEditor key={energyStudent._id} student={energyStudent} onClose={() => setEnergyStudent(null)} onSaved={({ userId, energy }) => setUsers(previous => previous.map(user => user._id === userId ? { ...user, energy } : user))} />}
+
+      {joinDateStudent && <StudentJoinDateEditor student={joinDateStudent} preferredClassId={searchParams.get('classId')} onClose={() => setJoinDateStudent(null)}
+        onSaved={({ studentId, classId, joinedOn }) => {
+          setUsers(previous => previous.map(user => user._id === studentId ? {
+            ...user, classJoinDates: user.classJoinDates.map(group => group.classId === classId ? { ...group, joinedOn } : group),
+          } : user));
+          setJoinDateStudent(null);
+          toast.success('Đã lưu ngày nhập học');
+        }} />}
 
       {editingUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setEditingUser(null)}>

@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
 import { FiArrowLeft, FiSave, FiPlus, FiTrash2, FiRefreshCw } from 'react-icons/fi';
@@ -270,18 +270,26 @@ function CellInput({ value, onChange }) {
 export default function AdminExamEditor() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const contextCourse = searchParams.get('course');
+  const returnToCourse = (courseId) => `/admin/content?course=${courseId}&tab=exams`;
+  const backUrl = contextCourse ? returnToCourse(contextCourse) : '/admin/exams';
   const isEdit = Boolean(id);
 
   const [levelOptions, setLevelOptions] = useState([]);
   const [cognitiveLevels, setCognitiveLevels] = useState(FALLBACK_LEVELS);
   const [examBank, setExamBank] = useState([]);
   const [selectedBankExamId, setSelectedBankExamId] = useState('');
+  const [copyingBankExam, setCopyingBankExam] = useState(false);
+  const bankRequest = useRef(null);
+  const createdExamId = useRef(null);
   const [curriculumGrade, setCurriculumGrade] = useState(6);
   const [form, setForm] = useState({
     title: '',
     content: '',
     solutionContent: '',
-    course: '',
+    solutionImages: [],
+    course: contextCourse || '',
     lesson: '',
     level: '',
     totalQuestions: '',
@@ -290,6 +298,7 @@ export default function AdminExamEditor() {
     pdfAttachments: [],
     classSchedules: [],
     matrix: createDefaultMatrix(FALLBACK_LEVELS, 6),
+    paperLevels: [],
     examPackage: null,
     assignHomework: false,
     homeworkClasses: [],
@@ -303,6 +312,10 @@ export default function AdminExamEditor() {
   const [loading, setLoading] = useState(false);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [fetching, setFetching] = useState(isEdit);
+  const linkedClasses = classes.filter(group => group.courses?.some(course => (course._id || course) === form.course));
+  const otherClasses = classes.filter(group => !linkedClasses.includes(group));
+
+  useEffect(() => () => bankRequest.current?.abort(), []);
 
   const totals = useMemo(() => matrixTotals(form.matrix, cognitiveLevels), [form.matrix, cognitiveLevels]);
   const isAiExam = hasExamPackageQuestions(form.examPackage);
@@ -364,6 +377,7 @@ export default function AdminExamEditor() {
           title: exam.title || '',
           content: exam.content || '',
           solutionContent: exam.solutionContent || linkedAnswerKey || '',
+          solutionImages: exam.solutionImages || [],
           course: exam.course?._id || exam.course || exam.lesson?.course?._id || exam.lesson?.course || '',
           lesson: exam.lesson?._id || exam.lesson || '',
           level: exam.level?._id || exam.level || '',
@@ -377,6 +391,7 @@ export default function AdminExamEditor() {
             endDate: toLocalDatetimeInput(schedule.endDate),
           })),
           matrix: matrixFromExam(exam, levels, grade),
+          paperLevels: exam.levels || [],
           examPackage: exam.examPackage || null,
           assignHomework: linkedClassIds.length > 0,
           homeworkClasses: [...new Set(linkedClassIds)],
@@ -423,14 +438,17 @@ export default function AdminExamEditor() {
   };
 
   const applyBankExam = async (examId) => {
+    bankRequest.current?.abort();
     setSelectedBankExamId(examId);
     if (!examId) {
-      setForm(f => f.examPackage ? ({
+      setCopyingBankExam(false);
+      setForm(f => ({
         ...f,
         title: '',
         content: '',
         solutionContent: '',
-        course: '',
+        solutionImages: [],
+        course: contextCourse || '',
         lesson: '',
         level: '',
         totalQuestions: '',
@@ -438,12 +456,17 @@ export default function AdminExamEditor() {
         pdfAttachments: [],
         classSchedules: [],
         matrix: createDefaultMatrix(cognitiveLevels, curriculumGrade),
+        paperLevels: [],
         examPackage: null,
-      }) : f);
+      }));
       return;
     }
+    const controller = new AbortController();
+    bankRequest.current = controller;
+    setCopyingBankExam(true);
     try {
-      const { data: exam } = await api.get(`/exams/${examId}`);
+      const { data: exam } = await api.get(`/exams/${examId}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       const levels = normalizeLevelOptions(levelOptions, exam.examPackage);
       const grade = Number(exam.examPackage?.meta?.grade) || curriculumGrade || 6;
       setCurriculumGrade(grade);
@@ -453,8 +476,9 @@ export default function AdminExamEditor() {
         title: exam.title || f.title,
         content: exam.content || '',
         solutionContent: exam.solutionContent || '',
-        course: exam.course?._id || exam.course || exam.lesson?.course?._id || exam.lesson?.course || f.course || '',
-        lesson: exam.lesson?._id || exam.lesson || '',
+        solutionImages: exam.solutionImages || [],
+        course: contextCourse || exam.course?._id || exam.course || exam.lesson?.course?._id || exam.lesson?.course || f.course || '',
+        lesson: contextCourse ? '' : exam.lesson?._id || exam.lesson || '',
         level: exam.level?._id || exam.level || '',
         totalQuestions: exam.totalQuestions || '',
         isTemplate: false,
@@ -462,11 +486,17 @@ export default function AdminExamEditor() {
         pdfAttachments: exam.pdfAttachments || [],
         classSchedules: [],
         matrix: matrixFromExam(exam, levels, grade),
+        paperLevels: (exam.levels || []).map(level => contextCourse ? { ...level, criteria: [] } : level),
         examPackage: exam.examPackage || null,
       }));
       toast.success('Đã sao chép đề từ ngân hàng');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Không sao chép được đề');
+      if (!controller.signal.aborted) {
+        setSelectedBankExamId('');
+        toast.error(err.response?.data?.message || 'Không sao chép được đề');
+      }
+    } finally {
+      if (!controller.signal.aborted) setCopyingBankExam(false);
     }
   };
 
@@ -510,6 +540,7 @@ export default function AdminExamEditor() {
       ...f,
       course: courseId,
       lesson: '',
+      paperLevels: f.paperLevels.map(level => ({ ...level, criteria: [] })),
     }));
   };
 
@@ -520,6 +551,7 @@ export default function AdminExamEditor() {
       ...f,
       course: courseId || f.course,
       lesson: lessonId,
+      paperLevels: f.paperLevels.map(level => ({ ...level, criteria: [] })),
     }));
   };
 
@@ -545,6 +577,7 @@ export default function AdminExamEditor() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (copyingBankExam) return;
     if (uploadingPdf) return toast.error('Vui lòng chờ tải PDF lên xong');
     if (!form.title.trim()) return toast.error('Nhập tiêu đề đề kiểm tra');
     if (isAiExam) {
@@ -591,11 +624,12 @@ export default function AdminExamEditor() {
         content: form.content,
         pdfAttachments: form.pdfAttachments,
         solutionContent: preservedSolutionContent,
+        ...(!isEdit && { solutionImages: form.solutionImages }),
         course: form.course || null,
         totalQuestions: isAiExam ? totals.totalQuestions : Number(form.totalQuestions) || 0,
         isTemplate: form.isTemplate,
         note: form.note,
-        levels: buildLevelsFromMatrix(matrixWithTotals, cognitiveLevels),
+        levels: isAiExam ? buildLevelsFromMatrix(matrixWithTotals, cognitiveLevels) : form.paperLevels,
         examPackage,
         classSchedules: form.classSchedules
           .filter(schedule => schedule.class)
@@ -608,17 +642,15 @@ export default function AdminExamEditor() {
       payload.lesson = form.lesson || null;
       if (form.level) payload.level = form.level;
 
-      let savedExam;
-      if (isEdit) {
-        const { data } = await api.put(`/exams/${id}`, payload);
-        savedExam = data;
-        toast.success('Đã cập nhật đề kiểm tra');
+      let sourceExamId = id || createdExamId.current;
+      if (sourceExamId) {
+        await api.put(`/exams/${sourceExamId}`, payload);
       } else {
         const { data } = await api.post('/exams', payload);
-        savedExam = data;
-        toast.success('Đã tạo đề kiểm tra');
+        sourceExamId = data._id;
+        createdExamId.current = sourceExamId;
       }
-      const sourceExamId = savedExam?._id || id;
+      if (!isEdit && contextCourse && form.course) await api.put(`/courses/${form.course}/exams/${sourceExamId}`);
       const latestSourceHomeworks = sourceExamId
         ? (await api.get('/homeworks', { params: { sourceExam: sourceExamId } }).catch(() => ({ data: sourceHomeworks }))).data || []
         : [];
@@ -653,7 +685,8 @@ export default function AdminExamEditor() {
         }));
         toast.success(`Đã thêm vào phần Bài tập cho ${form.homeworkClasses.length} lớp`);
       }
-      navigate('/admin/exams', { state: { savedExamId: sourceExamId } });
+      toast.success(isEdit ? 'Đã cập nhật đề kiểm tra' : 'Đã tạo đề kiểm tra');
+      navigate(contextCourse && form.course ? returnToCourse(form.course) : backUrl, { state: { savedExamId: sourceExamId } });
     } catch (err) {
       toast.error(err.response?.data?.message || 'Lỗi lưu đề');
     } finally {
@@ -672,7 +705,7 @@ export default function AdminExamEditor() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex items-center gap-4">
-        <button onClick={() => navigate('/admin/exams')} className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-800">
+        <button onClick={() => navigate(backUrl)} className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-800">
           <FiArrowLeft size={16} /> Quay lại
         </button>
         <h1 className="text-xl font-bold text-gray-900">{isEdit ? 'Chỉnh sửa đề kiểm tra' : 'Tạo đề kiểm tra mới'}</h1>
@@ -683,8 +716,10 @@ export default function AdminExamEditor() {
           <h2 className="font-semibold text-gray-800">Thông tin đề</h2>
           {!isEdit && (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-              <label className="mb-1 block text-sm font-medium text-emerald-900">Chọn đề từ ngân hàng</label>
+              <label htmlFor="bank-exam" className="mb-1 block text-sm font-medium text-emerald-900">Chọn đề từ ngân hàng</label>
               <select
+                id="bank-exam"
+                autoFocus={searchParams.get('source') === 'bank'}
                 className="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 value={selectedBankExamId}
                 onChange={e => applyBankExam(e.target.value)}
@@ -694,8 +729,8 @@ export default function AdminExamEditor() {
                   <option key={exam._id} value={exam._id}>{exam.title}</option>
                 ))}
               </select>
-              <p className="mt-1 text-xs text-emerald-700">
-                Chọn một đề để sao chép nội dung, ma trận, đáp án và cấu trúc điểm. Lịch giao lớp sẽ để trống.
+              <p className="mt-1 text-xs text-emerald-700" aria-live="polite">
+                {copyingBankExam ? 'Đang sao chép đề…' : 'Chọn một đề để sao chép nội dung, ma trận, đáp án và cấu trúc điểm. Lịch giao lớp sẽ để trống.'}
               </p>
             </div>
           )}
@@ -722,14 +757,14 @@ export default function AdminExamEditor() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Chủ đề / Bài học</label>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Bài học (tùy chọn)</label>
               <select
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 value={form.lesson}
                 disabled={!form.course}
                 onChange={e => handleLessonChange(e.target.value)}
               >
-                <option value="">-- Chọn bài học --</option>
+                <option value="">Không gắn bài học</option>
                 {lessons.map(lesson => <option key={lesson._id} value={lesson._id}>{lesson.title}</option>)}
               </select>
             </div>
@@ -835,7 +870,8 @@ export default function AdminExamEditor() {
                 <FiPlus size={13} /> Thêm lớp
               </button>
             </div>
-            {form.classSchedules.length === 0 && <p className="text-xs italic text-gray-400">Chưa giao cho lớp nào (ngân hàng đề)</p>}
+            {contextCourse && <p className="mb-2 text-xs text-gray-500">Đề trong khóa học chưa giao lớp sẽ hiển thị để học sinh tự luyện. Giao cho lớp để nhận bài nộp và chấm điểm.</p>}
+            {form.classSchedules.length === 0 && <p className="text-xs italic text-gray-400">Chưa giao cho lớp nào</p>}
             <div className="space-y-3">
               {form.classSchedules.map((schedule, index) => (
                 <div key={index} className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
@@ -853,7 +889,12 @@ export default function AdminExamEditor() {
                       }}
                     >
                       <option value="">-- Chọn lớp --</option>
-                      {classes.map(cls => <option key={cls._id} value={cls._id}>{cls.name}</option>)}
+                      {linkedClasses.length > 0 && <optgroup label="Lớp có khóa học này">
+                        {linkedClasses.map(cls => <option key={cls._id} value={cls._id}>{cls.name}</option>)}
+                      </optgroup>}
+                      {linkedClasses.length > 0 ? <optgroup label="Lớp khác">
+                        {otherClasses.map(cls => <option key={cls._id} value={cls._id}>{cls.name}</option>)}
+                      </optgroup> : classes.map(cls => <option key={cls._id} value={cls._id}>{cls.name}</option>)}
                     </select>
                     <button type="button" onClick={() => setForm(f => ({ ...f, classSchedules: f.classSchedules.filter((_, i) => i !== index) }))} className="rounded p-1.5 text-red-400 hover:bg-red-50">
                       <FiTrash2 size={15} />
@@ -1161,10 +1202,10 @@ export default function AdminExamEditor() {
         )}
 
         <div className="flex gap-3 pb-8">
-          <button type="button" onClick={() => navigate('/admin/exams')} className="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50">
+          <button type="button" onClick={() => navigate(backUrl)} className="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50">
             Hủy
           </button>
-          <button disabled={loading || uploadingPdf} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60">
+          <button disabled={loading || uploadingPdf || copyingBankExam} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60">
             <FiSave size={15} />
             {loading ? 'Đang lưu...' : isEdit ? 'Cập nhật đề' : 'Tạo đề'}
           </button>
