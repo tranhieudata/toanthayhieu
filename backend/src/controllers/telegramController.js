@@ -3,20 +3,19 @@ const { TelegramConfig, TelegramDelivery, TelegramTask, TelegramAction, Telegram
 const { encryptToken, decryptToken, telegramApi } = require('../services/telegramApi');
 const { beginGroupPairing } = require('../services/telegramGroups');
 
-const fields = ['enabled', 'privateNotificationsEnabled', 'groupEnabled', 'websiteUrl', 'morningTime', 'eveningTime', 'weeklyTime', 'quietStart', 'quietEnd', 'beforeMinutes', 'afterMinutes', 'tuitionDay'];
-const notificationNames = ['morning', 'preparation', 'journal', 'weekly', 'grading', 'evening', 'tuition'];
+const fields = ['enabled', 'privateNotificationsEnabled', 'groupEnabled', 'websiteUrl', 'quietStart', 'quietEnd'];
 
 function publicConfig(config) {
   return {
     ...Object.fromEntries(fields.map(field => [field, config[field]])),
-    notifications: config.notifications, botUsername: config.botUsername || '',
+    botUsername: config.botUsername || '',
     hasToken: Boolean(config.encryptedToken || config.botUsername), connected: Boolean(config.chatId && config.telegramUserId),
     connectedAt: config.connectedAt, lastPollAt: config.lastPollAt, lastError: config.lastError || '',
     pairingExpiresAt: config.pairingExpiresAt,
     groupConnected: Boolean(config.groupChatId), groupTitle: config.groupTitle || '',
     groupChatId: config.groupChatId || '', groupThreadId: config.groupThreadId || null,
     groupConnectedAt: config.groupConnectedAt, groupPairingExpiresAt: config.groupPairingExpiresAt,
-    groupNotifications: config.groupNotifications, groupLastError: config.groupLastError || '',
+    groupLastError: config.groupLastError || '',
   };
 }
 
@@ -25,11 +24,8 @@ function validateConfig(body) {
   for (const field of fields) {
     if (!(field in body)) continue;
     const value = body[field];
-    if (field.endsWith('Time') || field.startsWith('quiet')) {
+    if (field.startsWith('quiet')) {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value || '')) throw new Error('Giờ thông báo phải có dạng HH:mm');
-    } else if (['beforeMinutes', 'afterMinutes', 'tuitionDay'].includes(field)) {
-      const max = field === 'tuitionDay' ? 28 : 240, min = field === 'tuitionDay' ? 1 : 5;
-      if (!Number.isInteger(value) || value < min || value > max) throw new Error(`Giá trị ${field} phải từ ${min} đến ${max}`);
     } else if (field === 'websiteUrl') {
       const url = new URL(value);
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('Địa chỉ web phải là tên miền gốc, ví dụ https://toanthayhieu.vn');
@@ -37,16 +33,6 @@ function validateConfig(body) {
       continue;
     } else if (['enabled', 'privateNotificationsEnabled', 'groupEnabled'].includes(field) && typeof value !== 'boolean') throw new Error('Trạng thái Telegram không hợp lệ');
     update[field] = value;
-  }
-  for (const name of notificationNames) {
-    if (body.notifications && name in body.notifications) {
-      if (typeof body.notifications[name] !== 'boolean') throw new Error('Cài đặt thông báo không hợp lệ');
-      update[`notifications.${name}`] = body.notifications[name];
-    }
-    if (body.groupNotifications && name in body.groupNotifications) {
-      if (typeof body.groupNotifications[name] !== 'boolean') throw new Error('Cài đặt thông báo nhóm không hợp lệ');
-      update[`groupNotifications.${name}`] = body.groupNotifications[name];
-    }
   }
   return update;
 }
@@ -84,10 +70,7 @@ const saveSettings = async (req, res) => {
       update.lastError = '';
       Object.assign(update, { groupEnabled: false, groupChatId: null, groupTitle: '', groupThreadId: null, groupConnectionId: null, groupPairingHash: null, groupPairingExpiresAt: null, groupLastError: '' });
     }
-    if (update.enabled) {
-      if (!config.encryptedToken || !config.chatId || !config.telegramUserId) throw new Error('Kết nối tài khoản Telegram trước khi bật thông báo');
-      if (!config.enabled) update.enabledAt = new Date();
-    }
+    if (update.enabled && (!config.encryptedToken || !config.chatId || !config.telegramUserId)) throw new Error('Kết nối tài khoản Telegram trước khi bật thông báo');
     if (update.groupEnabled && !config.groupChatId) throw new Error('Liên kết nhóm Telegram trước khi bật gửi vào nhóm');
     const saved = await TelegramConfig.findOneAndUpdate({ key: 'default' }, { $set: update }, { new: true, runValidators: true }).select('+encryptedToken');
     if (update.encryptedToken) {
@@ -153,7 +136,7 @@ const testGroup = async (req, res) => {
   try {
     const config = await getConfig();
     if (!config.groupChatId) throw new Error('Chưa kết nối nhóm Telegram');
-    await telegramApi(config, 'sendMessage', { chat_id: config.groupChatId, ...(config.groupThreadId ? { message_thread_id: config.groupThreadId } : {}), text: '✅ Nhóm đã kết nối thông báo tự động từ Toán Thầy Hiếu. Nội dung và lịch gửi được cấu hình trên website.' });
+    await telegramApi(config, 'sendMessage', { chat_id: config.groupChatId, ...(config.groupThreadId ? { message_thread_id: config.groupThreadId } : {}), text: '✅ Nhóm đã kết nối với Toán Thầy Hiếu. Bot sẽ báo khi buổi dạy trong ngày đã kết thúc và tóm tắt đã được lưu.' });
     await TelegramConfig.updateOne({ key: 'default' }, { $set: { groupLastError: '' } });
     res.json({ message: 'Đã gửi tin nhắn thử vào nhóm' });
   } catch (err) { res.status(400).json({ message: err.message }); }

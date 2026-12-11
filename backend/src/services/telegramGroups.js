@@ -4,21 +4,11 @@ const User = require('../models/User');
 const { telegramApi } = require('./telegramApi');
 const { send, enqueue } = require('./telegramMessages');
 
-const groupTypes = ['morning', 'preparation', 'journal', 'weekly', 'grading', 'evening', 'tuition'];
-
-function notificationType(delivery) {
-  if (delivery.payload.notification) return delivery.payload.notification;
-  const prefix = delivery.key?.split(':')[0];
-  return prefix === 'submission' ? 'grading' : delivery.payload.type === 'task' ? 'preparation' : groupTypes.includes(prefix) ? prefix : delivery.payload.type;
-}
-
 async function enqueueNotification(config, key, payload, dueAt = new Date()) {
-  const type = payload.notification || (key.startsWith('submission:') ? 'grading' : key.split(':')[0]);
-  const body = { ...payload, notification: type };
-  if (config.privateNotificationsEnabled !== false) await enqueue(key, body, dueAt);
-  if (config.groupEnabled && config.groupChatId && config.groupNotifications?.[type]) {
+  if (config.privateNotificationsEnabled !== false) await enqueue(key, payload, dueAt);
+  if (config.groupEnabled && config.groupChatId) {
     const connection = config.groupConnectionId || config.groupChatId;
-    await enqueue(`${key}:group:${connection}`, body, dueAt, 'message', {
+    await enqueue(`${key}:group:${connection}`, payload, dueAt, 'message', {
       target: 'group', targetChatId: config.groupChatId, targetThreadId: config.groupThreadId,
       groupConnectionId: connection,
     });
@@ -26,16 +16,14 @@ async function enqueueNotification(config, key, payload, dueAt = new Date()) {
 }
 
 function canDeliverNotification(config, delivery) {
-  const type = notificationType(delivery);
   if (delivery.target === 'group') {
     const validDestination = Boolean(config.groupChatId && String(delivery.targetChatId) === String(config.groupChatId)
       && delivery.groupConnectionId === (config.groupConnectionId || config.groupChatId));
-    if (delivery.interactive) return validDestination && String(delivery.requestedBy) === String(config.telegramUserId);
-    return validDestination && Boolean(config.groupEnabled && config.groupNotifications?.[type] && config.notifications?.[type]);
+    if (delivery.interactive && delivery.kind !== 'message') return validDestination && String(delivery.requestedBy) === String(config.telegramUserId);
+    return validDestination && Boolean(config.groupEnabled) && delivery.payload?.type === 'teachingSummary';
   }
-  // User-requested jobs and snoozes still work when automatic private alerts are off.
-  if (delivery.kind !== 'message' || delivery.key?.startsWith('snooze:') || !groupTypes.includes(type)) return true;
-  return config.privateNotificationsEnabled !== false && config.notifications?.[type] !== false;
+  if (delivery.kind !== 'message') return true;
+  return config.privateNotificationsEnabled !== false && delivery.payload?.type === 'teachingSummary';
 }
 
 async function beginGroupPairing(config) {
@@ -84,7 +72,7 @@ async function processGroupUpdate(config, update) {
       await TelegramAction.deleteMany({ chatId: { $in: oldIds } });
       for (const id of oldIds) await TelegramConversation.deleteMany({ chatId: { $regex: `^${id}:` } });
       await TelegramDelivery.updateMany({ target: 'group', state: { $in: ['pending', 'sending'] } }, { $set: { state: 'canceled' } });
-      await send(config, `✅ Đã liên kết nhóm “${connected.groupTitle}”. Vào Cài đặt → Telegram để chọn loại thông báo và bật gửi vào nhóm.`);
+      await send(config, `✅ Đã liên kết nhóm “${connected.groupTitle}”. Vào Cài đặt → Telegram để bật gửi tóm tắt buổi dạy vào nhóm.`);
     }
   } catch (error) {
     await TelegramConfig.updateOne({ key: 'default' }, { $set: { groupLastError: error.message } });
@@ -93,4 +81,4 @@ async function processGroupUpdate(config, update) {
   return true;
 }
 
-module.exports = { groupTypes, notificationType, enqueueNotification, canDeliverNotification, beginGroupPairing, processGroupUpdate };
+module.exports = { enqueueNotification, canDeliverNotification, beginGroupPairing, processGroupUpdate };

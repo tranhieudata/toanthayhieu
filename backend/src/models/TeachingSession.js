@@ -21,6 +21,7 @@ const teachingSessionSchema = new mongoose.Schema(
     weeklyPlanKey: { type: String, unique: true, sparse: true },
     planningNote: { type: String, default: '' },
     plannedLesson: { type: mongoose.Schema.Types.ObjectId, ref: 'Lesson' },
+    plannedExam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam' },
     actualLesson: { type: mongoose.Schema.Types.ObjectId, ref: 'Lesson' },
     previousSession: { type: mongoose.Schema.Types.ObjectId, ref: 'TeachingSession' },
     status: {

@@ -27,6 +27,7 @@ test('only explicitly selected exams appear in a course and their content follow
     app.use(express.json());
     app.use('/api/courses', require('../src/routes/courses'));
     app.use('/api/exams', require('../src/routes/exams'));
+    app.use('/api/teaching-sessions', require('../src/routes/teachingSessions'));
     server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
 
     async function request(user, url, body, method = body ? 'POST' : 'GET') {
@@ -71,8 +72,6 @@ test('only explicitly selected exams appear in a course and their content follow
     const otherExam = await request(admin, '/exams', { title: 'Đề lớp khác', course: courseId, classSchedules: [{ class: otherClass._id }] });
     await request(admin, '/exams', { title: 'Đề ngoài khóa học', classSchedules: [{ class: courseClass._id }] });
 
-    const lesson = await Lesson.create({ title: 'Bài học cũ', course: courseId });
-    await request(admin, '/exams', { title: 'Đề theo bài học', lesson: lesson._id, classSchedules: [{ class: courseClass._id }] });
     const bankExam = await request(admin, '/exams', {
       title: 'Đề trong ngân hàng', isTemplate: true, content: '<p>Câu hỏi tự luyện</p>', solutionContent: '<p>Đáp án riêng</p>',
       examPackage: { meta: { grade: 8 }, questions: { essay: [{ number: 1, question: 'Câu tự luận', solution: 'Đáp án tự luận' }] } },
@@ -89,6 +88,26 @@ test('only explicitly selected exams appear in a course and their content follow
       assert.equal((await request(admin, attach(selected), undefined, 'PUT')).status, 200);
     }
 
+    const weekStart = '2026-11-02';
+    const weekPlan = '/teaching-sessions/week-plan';
+    const slot = { class: String(courseClass._id), date: weekStart, startTime: '19:00', endTime: '20:00', exam: bankId };
+    const planned = await request(admin, weekPlan, { weekStart, entries: [slot] }, 'PUT');
+    assert.equal(planned.status, 200, JSON.stringify(planned.data));
+    const reopened = await request(admin, `${weekPlan}?weekStart=${weekStart}`);
+    assert.equal(reopened.data.entries[0].exam, bankId);
+    assert.equal(reopened.data.entries[0].lesson, null);
+    assert.equal(reopened.data.entries[0].topic, 'Đề trong ngân hàng');
+    const planner = await request(admin, `/teaching-sessions/planner?classId=${courseClass._id}&date=${weekStart}&startTime=19:00`);
+    assert.equal(planner.status, 200, JSON.stringify(planner.data));
+    assert.equal(planner.data.exam._id, bankId);
+    assert.equal(planner.data.currentSession.plannedExam._id, bankId);
+    const journal = await request(admin, `/teaching-sessions/${planner.data.currentSession._id}`, { status: 'completed' }, 'PUT');
+    assert.equal(journal.status, 200);
+    assert.equal(journal.data.plannedExam._id, bankId);
+    assert.equal((await request(admin, weekPlan, { weekStart, entries: [{ ...slot, class: String(otherClass._id) }] }, 'PUT')).status, 400);
+
+    const lesson = await Lesson.create({ title: 'Bài học cũ', course: courseId });
+    await request(admin, '/exams', { title: 'Đề theo bài học', lesson: lesson._id, classSchedules: [{ class: courseClass._id }] });
     const picker = await request(admin, '/exams?picker=true');
     assert.equal(picker.data.find(exam => exam._id === bankId).isTemplate, true);
     assert.equal('content' in picker.data.find(exam => exam._id === bankId), false);

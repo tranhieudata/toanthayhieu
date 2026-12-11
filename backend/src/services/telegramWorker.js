@@ -1,10 +1,10 @@
 const crypto = require('crypto');
-const { TelegramConfig, TelegramDelivery, TelegramTask } = require('../models/Telegram');
-const { telegramApi, isQuiet } = require('./telegramApi');
-const { scheduleNotifications } = require('./telegramScheduler');
-const { processUpdate, executeAiJob, submissionById, submissionButtons } = require('./telegramInteractions');
-const { eventsForDate, noteTasks } = require('./telegramData');
-const { send, eventButtons, actionButton, linkButton } = require('./telegramMessages');
+const { TelegramConfig, TelegramDelivery } = require('../models/Telegram');
+const { telegramApi, isQuiet, localTime } = require('./telegramApi');
+const { scheduleNotifications, canNotifyTeachingSession, teachingNotificationText } = require('./telegramScheduler');
+const { processUpdate, executeAiJob } = require('./telegramInteractions');
+const { eventsForDate, eventLink } = require('./telegramData');
+const { send } = require('./telegramMessages');
 const { executeSummaryJob } = require('./telegramTeachingSummary');
 const { canDeliverNotification } = require('./telegramGroups');
 const { deliveryContext, updateContext } = require('./telegramContext');
@@ -13,37 +13,19 @@ const safeError = error => String(error?.message || 'Không thực hiện đư�
 
 async function deliveryContent(config, delivery, now = new Date()) {
   const payload = delivery.payload;
-  if (payload.expiresAt && new Date(payload.expiresAt) <= now) return null;
-  if (payload.type === 'preparation' || payload.type === 'journal') {
-    const event = (await eventsForDate(payload.event.date)).find(item => item.key === payload.event.key);
-    if (!event || event.status !== 'planned') return null;
-    if (payload.type === 'preparation') {
-      if (now >= event.startAt || await TelegramTask.exists({ key: `prepared:${event.key}`, doneAt: { $ne: null } })) return null;
-    }
-    return { text: `${payload.type === 'journal' ? '📝 Buổi dạy chưa hoàn tất nhật ký' : '⏰ Chuẩn bị buổi dạy'}\n${event.startTime}–${event.endTime} · ${event.className}\n${event.topic}${event.note ? `\n${event.note}` : ''}`, buttons: await eventButtons(config, event, payload.type) };
-  }
-  if (payload.type === 'submission') {
-    const item = await submissionById(payload.kind, payload.submissionId);
-    if (item.status === 'graded') return null;
-    return { text: payload.text, buttons: await submissionButtons(config, payload.kind, item) };
-  }
-  if (payload.type === 'task') {
-    const task = await TelegramTask.findById(payload.taskId);
-    if (!task || task.doneAt || task.archivedAt || task.dueAt > now) return null;
-    const source = (await eventsForDate(task.date)).find(event => event.key === task.slotKey);
-    if (!source || !noteTasks(source.note).includes(task.text)) {
-      await TelegramTask.updateOne({ _id: task._id }, { $set: { archivedAt: new Date() } });
-      return null;
-    }
-    return { text: payload.text, buttons: [[await actionButton(config, 'Hoàn thành', 'taskDone', { taskId: String(task._id) }), await actionButton(config, 'Dời sang ngày mai', 'taskPostpone', { taskId: String(task._id) })]] };
-  }
-  return { text: payload.text, buttons: [[linkButton(config, payload.type === 'tuition' ? 'Mở học phí' : payload.type === 'weekly' ? 'Lên kế hoạch tuần' : 'Mở lịch dạy', payload.type === 'tuition' ? '/admin/tuition' : '/admin')]] };
+  if (payload?.type !== 'teachingSummary' || payload.date !== localTime(now).date) return null;
+  const event = (await eventsForDate(payload.date)).find(item => item.sessionId && String(item.sessionId) === payload.sessionId);
+  if (!canNotifyTeachingSession(event, now)) return null;
+  return {
+    text: teachingNotificationText(event),
+    buttons: [[{ text: 'Mở buổi dạy', url: eventLink(config, event) }]],
+  };
 }
 
-async function drainDeliveries(config, now = new Date()) {
+async function drainDeliveries(config, now) {
   const quiet = isQuiet(config, now);
   // AI calls are not retried automatically after a crash to avoid charging twice.
-  await TelegramDelivery.updateMany({ kind: { $in: ['ai', 'summary'] }, state: 'sending', lockedUntil: { $lt: now } }, { $set: { state: 'failed', lastError: 'Tác vụ bị gián đoạn. Kiểm tra kết quả trên web trước khi yêu cầu chạy lại.' } });
+  await TelegramDelivery.updateMany({ kind: { $in: ['ai', 'summary'] }, state: 'sending', lockedUntil: { $lt: now ?? new Date() } }, { $set: { state: 'failed', lastError: 'Tác vụ bị gián đoạn. Kiểm tra kết quả trên web trước khi yêu cầu chạy lại.' } });
   for (let i = 0; i < 8; i += 1) {
     const current = await TelegramConfig.findOne({ key: 'default' });
     if (!current?.enabled || String(current.chatId) !== String(config.chatId)) break;
@@ -60,7 +42,7 @@ async function drainDeliveries(config, now = new Date()) {
         else await executeAiJob(context, delivery.payload);
         await TelegramDelivery.updateOne({ _id: delivery._id }, { $set: { state: 'sent', sentAt: new Date() } });
       } else {
-        const content = await deliveryContent(context, delivery);
+        const content = await deliveryContent(context, delivery, now);
         if (!content) { await TelegramDelivery.updateOne({ _id: delivery._id }, { $set: { state: 'canceled' } }); continue; }
         const isGroup = delivery.target === 'group';
         const recipient = isGroup ? { chat_id: delivery.targetChatId, ...(delivery.targetThreadId ? { message_thread_id: delivery.targetThreadId } : {}) } : {};

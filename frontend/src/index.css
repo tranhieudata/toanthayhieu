@@ -42,16 +42,15 @@
   display: inline;
 }
 
-/* Inline images follow the paragraph alignment in both editing and reading views. */
-.ql-editor img,
-.lesson-content img {
+/* Quill stores alignment on the containing line, including for images. */
+:is(.ql-editor, .lesson-content, .exam-content) img {
   display: inline-block;
   max-width: 100%;
   height: auto;
 }
-.lesson-content .ql-align-center { text-align: center; }
-.lesson-content .ql-align-right { text-align: right; }
-.lesson-content .ql-align-justify { text-align: justify; }
+:is(.ql-editor, .lesson-content, .exam-content) .ql-align-center { text-align: center; }
+:is(.ql-editor, .lesson-content, .exam-content) .ql-align-right { text-align: right; }
+:is(.ql-editor, .lesson-content, .exam-content) .ql-align-justify { text-align: justify; }
 
 /* Exam content (student view) */
 .exam-content .ql-editor { padding: 0; border: none; font-family: inherit; font-size: 1rem; line-height: 1.75; }

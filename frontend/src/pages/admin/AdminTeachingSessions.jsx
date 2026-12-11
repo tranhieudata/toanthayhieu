@@ -103,6 +103,7 @@ function TeachingPlanCard({ title, plan, empty }) {
         <>
           <p className="mt-1 text-xs text-gray-500">{formatDate(plan.date)} · {plan.startTime}–{plan.endTime}</p>
           <p className="mt-2 text-sm font-medium text-gray-800">{plan.isHoliday ? 'Nghỉ' : plan.topic || 'Chưa có bài dự kiến'}</p>
+          {!plan.isHoliday && plan.exam && <a href={`/admin/exams/${plan.exam}/edit`} className="mt-1 inline-block text-sm text-blue-700 hover:underline">Mở đề kiểm tra</a>}
           {plan.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700">{plan.note}</p>}
         </>
       ) : <p className="mt-2 text-sm text-gray-500">{empty}</p>}
@@ -135,9 +136,10 @@ export default function AdminTeachingSessions() {
   const selectedClass = classes.find(cls => cls._id === selectedClassId);
   const selectedLesson = planner?.lesson;
   const selectedLessonId = selectedLesson?._id;
+  const selectedExam = planner?.exam;
   const selectedSlot = planner?.calendarEntry;
   const activeStartTime = sessionStartTime || selectedSlot?.startTime || '';
-  const canEditSession = Boolean(selectedLessonId && !loadingPlanner && loadedClassId === selectedClassId);
+  const canEditSession = Boolean((selectedLessonId || (selectedExam && currentSession?._id)) && !loadingPlanner && loadedClassId === selectedClassId);
 
   const journalDays = useMemo(() => {
     const groups = new Map();
@@ -283,7 +285,7 @@ export default function AdminTeachingSessions() {
   };
 
   const generateSummaryWithGemini = async () => {
-    if (!canEditSession) return;
+    if (!canEditSession || !selectedLessonId) return;
     const requestId = plannerRequestRef.current;
     setGeneratingSummary(true);
     try {
@@ -321,16 +323,19 @@ export default function AdminTeachingSessions() {
     const requestId = plannerRequestRef.current;
     setSaving(true);
     try {
-      const payload = {
+      const journal = {
+        status: form.status,
+        ...(!currentSession || form.summary !== (currentSession.summary || '') ? { summary: form.summary } : {}),
+        teacherNote: form.teacherNote,
+      };
+      const payload = selectedExam ? journal : {
         class: selectedClassId,
         date: sessionDate,
         startTime: currentSession?.startTime || selectedSlot?.startTime || sessionStartTime,
         endTime: currentSession?.endTime || selectedSlot?.endTime || '',
         plannedLesson: selectedSlot?.lesson || getSessionLessonId(currentSession) || selectedLessonId,
         actualLesson: selectedLessonId,
-        status: form.status,
-        ...(!currentSession || form.summary !== (currentSession.summary || '') ? { summary: form.summary } : {}),
-        teacherNote: form.teacherNote,
+        ...journal,
         homeworks: (planner?.homeworks || []).map((homework) => homework._id),
         printablePdfs: [],
       };
@@ -401,6 +406,7 @@ export default function AdminTeachingSessions() {
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">Nhật ký buổi dạy</h2>
                 {selectedLesson && selectedLesson.title !== selectedSlot?.topic && <p className="mt-1 text-sm text-gray-500">{selectedLesson.title}</p>}
+                {selectedExam && selectedExam._id !== selectedSlot?.exam && <a href={`/admin/exams/${selectedExam._id}/edit`} className="mt-1 inline-block text-sm text-blue-700 hover:underline">{selectedExam.title}</a>}
               </div>
               <span className={`rounded-full border px-3 py-1 text-xs font-medium ${statusClass[form.status]}`}>
                 {statusOptions.find((item) => item.value === form.status)?.label}
@@ -417,14 +423,14 @@ export default function AdminTeachingSessions() {
             <div className="mt-4">
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="teaching-summary" className="block text-xs font-medium text-gray-500">Tóm tắt buổi học gửi phụ huynh</label>
-                <button
+                {selectedLessonId && <button
                   type="button"
                   onClick={generateSummaryWithGemini}
                   disabled={generatingSummary || !canEditSession}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-100 disabled:opacity-50"
                 >
                   <FiZap size={14} /> {generatingSummary ? 'Đang tạo...' : 'Tóm tắt bằng Gemini'}
-                </button>
+                </button>}
                 <button
                   type="button"
                   onClick={copyParentSummary}
@@ -455,7 +461,7 @@ export default function AdminTeachingSessions() {
             </div>}
           </section>
 
-          <section className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
+          {!selectedExam && <section className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
             <h3 className="mb-3 flex items-center gap-2 font-semibold text-gray-900">
               <FiFileText className="text-blue-600" /> Bài tập trong bài học
             </h3>
@@ -506,7 +512,7 @@ export default function AdminTeachingSessions() {
             ) : (
               <p className="text-sm text-gray-400">Chưa có bài tập nào gắn với bài học này.</p>
             )}
-          </section>
+          </section>}
         </div>
 
         <aside className="space-y-6">
@@ -519,13 +525,13 @@ export default function AdminTeachingSessions() {
                 {journalDays.map(group => <div key={group.date}>
                   <h4 className="sticky top-0 mb-2 rounded bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-600">{formatDate(group.date)}</h4>
                   <div className="space-y-2">{group.items.map(session => {
-                    const lesson = session.actualLesson || session.plannedLesson;
+                    const content = session.actualLesson || session.plannedLesson || session.plannedExam;
                     const isSelected = currentSession?._id === session._id;
                     return <button key={session._id} type="button" onClick={() => {
                       selectSlot(toDateInputValue(session.date), session.startTime || '', session._id);
                     }} className={`w-full rounded-lg border p-3 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50/50 ${isSelected ? 'border-blue-200 bg-blue-50/70' : 'border-gray-100 bg-white'}`}>
                       <div className="flex items-start justify-between gap-2">
-                        <div><p className="font-medium text-gray-900">{lesson?.title || session.summary || 'Buổi dạy'}</p>{session.startTime && <p className="mt-1 text-xs text-gray-500">{session.startTime}–{session.endTime}</p>}</div>
+                        <div><p className="font-medium text-gray-900">{content?.title || session.summary || 'Buổi dạy'}</p>{session.startTime && <p className="mt-1 text-xs text-gray-500">{session.startTime}–{session.endTime}</p>}</div>
                         <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] ${statusClass[session.status] || statusClass.planned}`}>{statusOptions.find(item => item.value === session.status)?.label || session.status}</span>
                       </div>
                       {session.summary && <p className="mt-2 line-clamp-2 text-gray-600">{session.summary}</p>}

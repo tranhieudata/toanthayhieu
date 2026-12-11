@@ -42,6 +42,9 @@ test('Telegram integration: private pairing, reminders, callbacks, uploads and A
     const planEntry = { class: classroom._id, date: '2026-11-04', startTime: '19:00', endTime: '21:00', lesson: lesson._id, topic: lesson.title, note: '- Prepare exam\n- Print papers' };
     await Plan.create({ weekStart: '2026-11-02', entries: [planEntry] });
     const session = await Session.create({ class: classroom._id, date: new Date('2026-11-04'), startTime: '19:00', endTime: '21:00', plannedLesson: lesson._id, weeklyPlanKey: `2026-11-02:${classroom._id}:2026-11-04:19:00` });
+    const afterClass = new Date('2026-11-04T14:10:00Z');
+    const teachingNotice = { type: 'teachingSummary', date: '2026-11-04', sessionId: String(session._id) };
+    const teachingKey = `teaching-summary:${session._id}`;
     const exam = await Exam.create({ title: 'Exam', classSchedules: [{ class: classroom._id }] });
     const otherExam = await Exam.create({ title: 'Other exam', classSchedules: [{ class: otherClass._id }] });
     const nativeFetch = global.fetch;
@@ -112,7 +115,7 @@ test('Telegram integration: private pairing, reminders, callbacks, uploads and A
       const before = sent.length;
       await processUpdate(await cfg(), { message: { from: { id: 888 }, chat: { id: 888, type: 'private' }, text: '/homnay' } });
       assert.equal(sent.length, before);
-      assert.equal((await request('PUT', '/settings', { enabled: true, quietStart: '00:00', quietEnd: '00:00', notifications: { morning: false, evening: false, weekly: false, grading: false, tuition: false } })).status, 200);
+      assert.equal((await request('PUT', '/settings', { enabled: true, quietStart: '00:00', quietEnd: '00:00' })).status, 200);
     });
 
     await t.test('resaving the same token preserves connection, enabled state and queued messages', async () => {
@@ -125,34 +128,49 @@ test('Telegram integration: private pairing, reminders, callbacks, uploads and A
       await TelegramDelivery.updateOne({ key: 'preserve-same-token' }, { state: 'canceled' });
     });
 
-    await t.test('reminders deduplicate and exact lesson/date/class are preserved', async () => {
+    await t.test('only ended sessions with a saved same-day summary are queued, once per session', async () => {
       const events = await eventsForDate('2026-11-04');
       assert.equal(events[0].className, classroom.name);
       assert.equal(events[0].topic, lesson.title);
       assert.equal(String(events[0].sessionId), String(session._id));
-      const now = new Date('2026-11-04T11:30:00Z');
-      await scheduleNotifications(await cfg(), now); await scheduleNotifications(await cfg(), now);
-      assert.equal(await TelegramDelivery.countDocuments({ key: /^preparation:/ }), 1);
+      const config = await cfg();
+      await scheduleNotifications(config, afterClass);
+      assert.equal(await TelegramDelivery.countDocuments({ state: 'pending' }), 0);
+      await Session.updateOne({ _id: session._id }, { summary: 'Tóm tắt đã lưu' });
+      await scheduleNotifications(config, new Date('2026-11-04T13:59:00Z'));
+      await scheduleNotifications(config, new Date('2026-11-04T17:00:00Z'));
+      assert.equal(await TelegramDelivery.countDocuments({ state: 'pending' }), 0);
+      await scheduleNotifications(config, afterClass);
+      await scheduleNotifications(config, afterClass);
+      assert.equal(await TelegramDelivery.countDocuments({ state: 'pending' }), 1);
       assert.equal(await TelegramTask.countDocuments({ doneAt: null }), 2);
-      const delivery = await TelegramDelivery.findOne({ key: /^preparation:/ });
-      const content = await deliveryContent(await cfg(), delivery, now);
+      const delivery = await TelegramDelivery.findOne({ key: teachingKey });
+      const content = await deliveryContent(config, delivery, afterClass);
       assert(content.text.includes(lesson.title));
       const url = new URL(content.buttons[0][0].url);
       assert.equal(url.searchParams.get('classId'), String(classroom._id));
       assert.equal(url.searchParams.get('date'), '2026-11-04');
       assert.equal(url.searchParams.get('lessonId'), String(lesson._id));
-      await TelegramDelivery.updateMany({ key: /^preparation:/ }, { state: 'canceled' });
+      assert.equal(await deliveryContent(config, delivery, new Date('2026-11-04T17:00:00Z')), null);
+      await Session.updateOne({ _id: session._id }, { status: 'skipped' });
+      assert.equal(await deliveryContent(config, delivery, afterClass), null);
+      await Session.updateOne({ _id: session._id }, { status: 'planned', summary: '' });
+      assert.equal(await deliveryContent(config, delivery, afterClass), null);
     });
 
-    await t.test('delivery queue sends once, honors quiet hours and reflects web changes', async () => {
-      await enqueue('unit-delivery', { text: 'Test queue delivery', type: 'daily' });
+    await t.test('delivery queue sends once, honors quiet hours and cancels legacy alerts', async () => {
+      await Session.updateOne({ _id: session._id }, { summary: 'Tóm tắt đã lưu' });
+      await enqueue('morning:legacy', { text: 'Legacy daily alert', type: 'daily' });
       const quietConfig = await cfg(); quietConfig.quietStart = '00:00'; quietConfig.quietEnd = '23:59';
       const count = sent.length;
-      await drainDeliveries(quietConfig, new Date('2026-11-04T03:00:00Z'));
+      await drainDeliveries(quietConfig, afterClass);
       assert.equal(sent.length, count);
-      await drainDeliveries(await cfg()); await drainDeliveries(await cfg());
-      assert.equal(sent.filter(item => item.text === 'Test queue delivery').length, 1);
-      assert.equal((await TelegramDelivery.findOne({ key: 'unit-delivery' })).state, 'sent');
+      await drainDeliveries(await cfg(), afterClass);
+      await drainDeliveries(await cfg(), afterClass);
+      assert.equal(sent.length, count + 1);
+      assert.equal((await TelegramDelivery.findOne({ key: teachingKey })).state, 'sent');
+      assert.equal((await TelegramDelivery.findOne({ key: 'morning:legacy' })).state, 'canceled');
+      await Session.updateOne({ _id: session._id }, { summary: '' });
     });
 
     await t.test('buttons update one session and cannot run twice', async () => {
@@ -476,20 +494,21 @@ test('Telegram integration: private pairing, reminders, callbacks, uploads and A
 
     await t.test('automatic messages fan out independently to private chat and group without duplicate sends', async () => {
       const { enqueueNotification } = require('../src/services/telegramGroups');
-      assert.equal((await request('PUT', '/settings', { groupEnabled: true, notifications: { morning: true }, groupNotifications: { morning: true } })).status, 200);
-      const body = { type: 'daily', text: 'Group and private daily test' };
-      await enqueueNotification(await cfg(), 'morning:group-test', body);
-      await enqueueNotification(await cfg(), 'morning:group-test', body);
+      assert.equal((await request('PUT', '/settings', { groupEnabled: true })).status, 200);
+      const body = { ...teachingNotice, text: 'Group and private teaching notice' };
+      await enqueueNotification(await cfg(), 'teaching-summary:group-test', body);
+      await enqueueNotification(await cfg(), 'teaching-summary:group-test', body);
       const deliveries = await TelegramDelivery.find({ 'payload.text': body.text });
       assert.equal(deliveries.length, 2);
+      const count = sent.length;
       groupSendFailures = 1;
-      await drainDeliveries(await cfg());
-      assert.equal(sent.filter(item => item.text === body.text && item.chat_id === '777').length, 1);
+      await drainDeliveries(await cfg(), afterClass);
+      assert.deepEqual(sent.slice(count).map(item => item.chat_id), ['777']);
       const group = await TelegramDelivery.findOne({ 'payload.text': body.text, target: 'group' });
       assert.equal(group.state, 'pending');
       await TelegramDelivery.updateOne({ _id: group._id }, { dueAt: new Date(Date.now() - 1000) });
-      await drainDeliveries(await cfg());
-      const delivered = sent.filter(item => item.text === body.text);
+      await drainDeliveries(await cfg(), afterClass);
+      const delivered = sent.slice(count);
       assert.equal(delivered.filter(item => item.chat_id === '777').length, 1);
       assert.equal(delivered.filter(item => item.chat_id === '-100123').length, 1);
       const groupMessage = delivered.find(item => item.chat_id === '-100123');
@@ -497,36 +516,35 @@ test('Telegram integration: private pairing, reminders, callbacks, uploads and A
       assert((groupMessage.reply_markup?.inline_keyboard || []).flat().every(button => !button.callback_data));
     });
 
-    await t.test('group-only mode retains private commands and filters unselected group categories', async () => {
+    await t.test('group-only mode retains private commands and only sends the notice to the group', async () => {
       const { enqueueNotification } = require('../src/services/telegramGroups');
       assert.equal((await request('PUT', '/settings', { privateNotificationsEnabled: false })).status, 200);
-      await enqueueNotification(await cfg(), 'morning:group-only', { type: 'daily', text: 'Only group' });
+      await enqueueNotification(await cfg(), 'teaching-summary:group-only', { ...teachingNotice, text: 'Only group' });
       assert.equal(await TelegramDelivery.countDocuments({ 'payload.text': 'Only group' }), 1);
-      await enqueueNotification(await cfg(), 'tuition:private-sensitive', { type: 'tuition', text: 'Must not be queued' });
-      assert.equal(await TelegramDelivery.countDocuments({ 'payload.text': 'Must not be queued' }), 0);
       await processUpdate(await cfg(), message('/help'));
       assert.equal(sent.at(-1).chat_id, '777');
-      await drainDeliveries(await cfg());
-      assert.equal(sent.filter(item => item.text === 'Only group' && item.chat_id === '-100123').length, 1);
-      assert.equal(sent.filter(item => item.text === 'Only group' && item.chat_id === '777').length, 0);
+      const count = sent.length;
+      await drainDeliveries(await cfg(), afterClass);
+      assert.deepEqual(sent.slice(count).map(item => item.chat_id), ['-100123']);
     });
 
     await t.test('a group upgraded to supergroup keeps its connection and reroutes pending notifications', async () => {
       const { enqueueNotification } = require('../src/services/telegramGroups');
       const before = await cfg();
-      await enqueueNotification(before, 'morning:group-migration', { type: 'daily', text: 'Rerouted group message' });
+      await enqueueNotification(before, 'teaching-summary:group-migration', { ...teachingNotice, text: 'Rerouted group message' });
       await processUpdate(before, { message: { chat: { id: -100123, type: 'group' }, migrate_to_chat_id: -100124 } });
       const after = await cfg();
       assert.equal(after.groupChatId, '-100124');
       assert.equal(after.groupConnectionId, before.groupConnectionId);
       assert.equal((await TelegramDelivery.findOne({ 'payload.text': 'Rerouted group message' })).targetChatId, '-100124');
-      await drainDeliveries(after);
-      assert.equal(sent.filter(item => item.text === 'Rerouted group message' && item.chat_id === '-100124').length, 1);
+      const count = sent.length;
+      await drainDeliveries(after, afterClass);
+      assert.deepEqual(sent.slice(count).map(item => item.chat_id), ['-100124']);
     });
 
     await t.test('disconnecting a group cancels group messages while private pairing is preserved', async () => {
       const { enqueueNotification } = require('../src/services/telegramGroups');
-      await enqueueNotification(await cfg(), 'morning:cancel-group', { type: 'daily', text: 'Do not send after disconnect' });
+      await enqueueNotification(await cfg(), 'teaching-summary:cancel-group', { ...teachingNotice, text: 'Do not send after disconnect' });
       assert.equal((await request('POST', '/group/disconnect')).status, 200);
       const config = await cfg();
       assert(!config.groupChatId);

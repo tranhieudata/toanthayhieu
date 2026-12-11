@@ -154,7 +154,7 @@ export default function ClassWeeklyLessons({ classroom, onVisibilityChange }) {
                           <Link to={teachingSessionLink(entry)} className="mt-1 inline-block break-words font-medium text-blue-700 hover:underline">{entry.topic || 'Chưa có tên bài dự kiến'}</Link>
                         )}
                         {entry.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700">{entry.note}</p>}
-                        {!entry.isHoliday && !lessonId && <p className="mt-1 text-xs text-gray-500">Chưa liên kết bài học trong kế hoạch tuần.</p>}
+                        {!entry.isHoliday && !lessonId && !entry.exam && <p className="mt-1 text-xs text-gray-500">Chưa liên kết bài học trong kế hoạch tuần.</p>}
                       </div>
                       {!entry.isHoliday && lessonId && <div className="flex flex-wrap items-end gap-2">
                         <label className="block text-xs text-gray-600">

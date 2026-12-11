@@ -134,8 +134,7 @@ async function handleAction(config, action, admin) {
     return send(config, `✅ Đã chuẩn bị: ${payload.event.className} · ${payload.event.startTime}`);
   }
   if (action.type === 'snooze') {
-    await enqueue(`snooze:${action._id}`, { type: payload.type, event: payload.event, text: `⏰ Nhắc lại\n${payload.event.className} · ${payload.event.startTime}\n${payload.event.topic}\n${payload.event.note || ''}` }, new Date(Date.now() + 15 * 60000), 'message', contextRouting(config));
-    return send(config, 'Đã hẹn nhắc lại sau 15 phút.');
+    return send(config, 'Bot chỉ tự gửi thông báo sau khi đã lưu tóm tắt buổi dạy. Gõ /homnay để xem lịch.');
   }
   if (action.type === 'sessionStatus') {
     const session = await TeachingSession.findById(payload.sessionId);
@@ -235,7 +234,7 @@ async function handleMessage(config, message, admin) {
     if (!sessionId && message.reply_to_message?.message_id) {
       const { TelegramDelivery } = require('../models/Telegram');
       const delivery = await TelegramDelivery.findOne({ messageId: message.reply_to_message.message_id, chatId: replyChatId(config), targetThreadId: config.replyThreadId || null, botUsername: config.botUsername, state: 'sent' });
-      sessionId = delivery?.payload?.event?.sessionId;
+      sessionId = delivery?.payload?.sessionId || delivery?.payload?.event?.sessionId;
     }
     if (sessionId) {
       await invokeController(require('../controllers/teachingSessionController').updateTeachingSession, { params: { id: sessionId }, body: { teacherNote: text.slice(0, 10000) }, user: admin });

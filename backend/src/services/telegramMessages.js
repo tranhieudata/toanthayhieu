@@ -27,7 +27,6 @@ async function eventButtons(config, event, type = 'preparation') {
   if (event.status !== 'planned') return buttons;
   if (type === 'preparation') buttons.push([
     await actionButton(config, 'Đã chuẩn bị', 'prepared', { event }),
-    await actionButton(config, 'Nhắc sau 15 phút', 'snooze', { event, type }),
   ]);
   if (type === 'journal' && event.sessionId) {
     buttons.push([

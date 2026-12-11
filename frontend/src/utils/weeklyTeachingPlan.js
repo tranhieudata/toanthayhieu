@@ -41,7 +41,7 @@ export const shortDate = key => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
 
 export function classWeekPlanEntries(entries, classId) {
   return entries.filter(entry => String(entry.class?._id || entry.class) === String(classId)
-    && (entry.lesson || entry.isHoliday || entry.topic?.trim() || entry.note?.trim()))
+    && (entry.lesson || entry.exam || entry.isHoliday || entry.topic?.trim() || entry.note?.trim()))
     .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
 }
 
@@ -64,12 +64,14 @@ export function teachingSessionLink(entry) {
   return `/admin/teaching-sessions?${params}`;
 }
 
-export function classLessonGroups(classroom, lessonsByCourse) {
+export function classPlanGroups(classroom, contentByCourse) {
   return (classroom?.courses || []).map(course => {
     const id = String(course._id || course);
+    const { lessons = [], exams = [] } = contentByCourse[id] || {};
     return {
       id, title: course.title || 'Khóa học',
-      lessons: [...(lessonsByCourse[id] || [])].sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || String(a.title || '').localeCompare(String(b.title || ''), 'vi')),
+      lessons: [...lessons].sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || String(a.title || '').localeCompare(String(b.title || ''), 'vi')),
+      exams,
     };
   });
 }

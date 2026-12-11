@@ -47,9 +47,9 @@ test('only the paired user can operate the bot in private or its linked group', 
   assert(!isAuthorized(config, { message: { from: { id: 13 }, chat: { id: -100, type: 'supergroup' } } }));
 });
 
-test('configuration rejects invalid URLs, times and limits', () => {
-  assert.equal(validateConfig({ websiteUrl: 'https://example.com/', beforeMinutes: 60 }).websiteUrl, 'https://example.com');
-  for (const body of [{ websiteUrl: 'javascript:alert(1)' }, { websiteUrl: 'https://user:pass@example.com' }, { morningTime: '25:00' }, { beforeMinutes: 0 }, { tuitionDay: 31 }, { notifications: { morning: 'yes' } }, { enabled: 'yes' }]) assert.throws(() => validateConfig(body));
+test('configuration rejects invalid URLs, quiet hours and destination settings', () => {
+  assert.equal(validateConfig({ websiteUrl: 'https://example.com/', quietStart: '23:00' }).websiteUrl, 'https://example.com');
+  for (const body of [{ websiteUrl: 'javascript:alert(1)' }, { websiteUrl: 'https://user:pass@example.com' }, { quietStart: '25:00' }, { privateNotificationsEnabled: 'yes' }, { enabled: 'yes' }]) assert.throws(() => validateConfig(body));
   assert.deepEqual(validateConfig({ encryptedToken: 'attempt', chatId: 'attempt' }), {});
   assert.equal(websiteLink({ websiteUrl: 'https://example.com' }, '/admin/teaching-sessions', { classId: 'class', date: '2026-11-04' }), 'https://example.com/admin/teaching-sessions?classId=class&date=2026-11-04');
 });
@@ -68,17 +68,19 @@ test('teaching summary commands accept explicit dates without rolling invalid da
 });
 
 test('group deliveries require a verified destination while interactive jobs ignore notification preferences', () => {
-  const config = { groupEnabled: true, groupChatId: '-100', groupConnectionId: 'connection', groupNotifications: { morning: true }, notifications: { morning: true } };
-  const delivery = { target: 'group', targetChatId: '-100', groupConnectionId: 'connection', payload: { notification: 'morning' } };
+  const config = { groupEnabled: true, groupChatId: '-100', groupConnectionId: 'connection' };
+  const delivery = { kind: 'message', target: 'group', targetChatId: '-100', groupConnectionId: 'connection', payload: { type: 'teachingSummary' } };
   assert(canDeliverNotification(config, delivery));
   assert(!canDeliverNotification(config, { ...delivery, targetChatId: '-200' }));
   assert(!canDeliverNotification(config, { ...delivery, groupConnectionId: 'old-connection' }));
   assert(!canDeliverNotification({ ...config, groupEnabled: false }, delivery));
+  assert(!canDeliverNotification(config, { ...delivery, payload: { type: 'daily' } }));
+  assert(!canDeliverNotification(config, { ...delivery, target: 'private', payload: { type: 'task' } }));
   const interactive = { ...delivery, interactive: true, requestedBy: '12', kind: 'summary' };
   assert(canDeliverNotification({ ...config, telegramUserId: '12', groupEnabled: false }, interactive));
   assert(!canDeliverNotification({ ...config, telegramUserId: '13' }, interactive));
   assert.throws(() => validateConfig({ groupEnabled: 'yes' }));
-  assert.throws(() => validateConfig({ groupNotifications: { morning: 'yes' } }));
+  assert.throws(() => validateConfig({ quietStart: '24:00' }));
   assert.deepEqual(validateConfig({ groupChatId: '-forged', groupConnectionId: 'forged' }), {});
 });
 

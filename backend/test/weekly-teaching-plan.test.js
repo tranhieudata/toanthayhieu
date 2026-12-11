@@ -4,6 +4,8 @@ const WeeklyTeachingPlan = require('../src/models/WeeklyTeachingPlan');
 const TeachingSession = require('../src/models/TeachingSession');
 const Class = require('../src/models/Class');
 const Lesson = require('../src/models/Lesson');
+const Exam = require('../src/models/Exam');
+const Course = require('../src/models/Course');
 const { validateWeekStart, validateEntries, getWeeklyTeachingPlan, saveWeeklyTeachingPlan } = require('../src/controllers/weeklyTeachingPlanController');
 const { getTeachingSessions } = require('../src/controllers/teachingSessionController');
 const { sessionDayRange } = require('../src/services/teachingSessionDates');
@@ -157,6 +159,40 @@ test('sync reuses an existing draft for the same date, lesson and class', async 
   assert.equal(sessions[0]._id, 'existing');
   assert.equal(sessions[0].teacherNote, 'Teacher note');
   assert.equal(sessions[0].startTime, entry.startTime);
+});
+
+test('a course exam persists and replaces the lesson in the same draft session', async t => {
+  const examId = '507f1f77bcf86cd799439014';
+  const courseId = '507f1f77bcf86cd799439013';
+  const weekStart = '2026-11-02';
+  const sessions = mockSessionStore(t);
+  await syncWeeklyTeachingSessions(weekStart, [{ ...entry, lesson: 'previous-lesson' }], 'admin');
+  const sessionId = sessions[0]._id;
+  t.mock.method(Class, 'find', () => ({ select: async () => [{ _id: classId, courses: [courseId] }] }));
+  t.mock.method(Exam, 'find', () => ({ select: async () => [{ _id: examId, title: 'Đề trong khóa học' }] }));
+  t.mock.method(Course, 'find', () => ({ select: async () => [{ _id: courseId, exams: [examId] }] }));
+  const write = t.mock.method(WeeklyTeachingPlan, 'findOneAndUpdate', async (_, { $set }) => $set);
+  const save = (fields, res) => saveWeeklyTeachingPlan({
+    body: { weekStart, entries: [{ ...entry, ...fields }] }, user: { _id: classId },
+  }, res);
+  const res = response();
+  await save({ exam: examId, topic: 'Tiêu đề tự nhập' }, res);
+  assert.equal(res.code, 200);
+  assert.equal(res.data.entries[0].exam, examId);
+  assert.equal(res.data.entries[0].topic, 'Đề trong khóa học');
+  await save({ exam: examId }, response());
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0]._id, sessionId);
+  assert.equal(sessions[0].plannedExam, examId);
+  assert.equal(sessions[0].plannedLesson, null);
+
+  t.mock.method(Course, 'find', () => ({ select: async () => [{ _id: 'outside-course', exams: [examId] }] }));
+  for (const fields of [{ exam: examId }, { exam: examId, lesson: classId }, { exam: examId, isHoliday: true }]) {
+    const rejected = response();
+    await save(fields, rejected);
+    assert.equal(rejected.code, 400);
+  }
+  assert.equal(write.mock.callCount(), 2);
 });
 
 test('a holiday removes the matching draft and appears only in its class and billing month', async t => {

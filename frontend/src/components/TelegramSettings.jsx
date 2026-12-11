@@ -3,15 +3,6 @@ import { FiBell, FiCheck, FiExternalLink, FiRefreshCw, FiSave, FiSend } from 're
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 
-const notifications = [
-  ['morning', 'Lịch dạy mỗi sáng', 'Tổng hợp giờ dạy, lớp, bài học và việc còn lại.'],
-  ['preparation', 'Nhắc chuẩn bị trước buổi dạy', 'Mở đúng buổi, xác nhận đã chuẩn bị hoặc hẹn nhắc sau.'],
-  ['journal', 'Nhắc hoàn tất nhật ký sau buổi dạy', 'Cập nhật đã dạy xong, dạy một phần hoặc viết nhận xét.'],
-  ['weekly', 'Nhắc lập kế hoạch tuần mới', 'Tối Chủ nhật, tổng hợp lịch tuần sau và các buổi chưa chọn bài.'],
-  ['grading', 'Thông báo bài làm mới cần chấm', 'Nhận thông báo, mở bài hoặc xác nhận chấm bằng AI.'],
-  ['evening', 'Tổng kết cuối ngày', 'Buổi chưa ghi nhật ký, bài chưa chấm và công việc chưa xong.'],
-  ['tuition', 'Nhắc học phí hàng tháng', 'Tổng hợp khoản chưa thanh toán tại nơi nhận đã chọn.'],
-];
 const stateLabels = { pending: 'Chờ gửi', sending: 'Đang xử lý', sent: 'Đã gửi', failed: 'Lỗi', canceled: 'Đã hủy' };
 
 export default function TelegramSettings() {
@@ -97,7 +88,7 @@ export default function TelegramSettings() {
   return <div className="space-y-5">
     <section className="space-y-4 rounded-xl bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="flex items-center gap-2 font-semibold text-gray-900"><FiSend className="text-blue-500" /> Trợ lý Telegram</h2><p className="mt-1 text-sm text-gray-500">Nhận lịch dạy, nhắc việc và cập nhật buổi dạy trong chat riêng hoặc nhóm đã liên kết.</p></div>
+        <div><h2 className="flex items-center gap-2 font-semibold text-gray-900"><FiSend className="text-blue-500" /> Trợ lý Telegram</h2><p className="mt-1 text-sm text-gray-500">Nhận thông báo khi buổi dạy trong ngày đã kết thúc và tóm tắt đã được lưu.</p></div>
         <span className={`rounded-full px-3 py-1 text-xs font-medium ${form.connected ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{form.connected ? 'Đã kết nối tài khoản' : 'Chưa kết nối'}</span>
       </div>
       <ol className="list-decimal space-y-1 rounded-lg bg-blue-50 p-4 pl-9 text-sm text-blue-900">
@@ -135,7 +126,7 @@ export default function TelegramSettings() {
           <li>Nếu bot chưa ở trong nhóm, thêm @{form.botUsername || 'bot của thầy'} và đặt làm quản trị viên. Nếu bot đã có trong nhóm thì bỏ qua bước thêm lại.</li>
           <li>Tài khoản Telegram đã liên kết với web phải là chủ nhóm hoặc quản trị viên của nhóm.</li>
           <li>Bấm Tạo mã kết nối, sao chép lệnh và gửi vào nhóm. Với nhóm có chủ đề, gửi lệnh ngay trong chủ đề muốn nhận thông báo.</li>
-          <li>Sau khi liên kết, bật gửi vào nhóm và chọn loại thông báo bên dưới.</li>
+          <li>Sau khi liên kết, bật gửi thông báo buổi dạy vào nhóm.</li>
         </ol>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -158,21 +149,16 @@ export default function TelegramSettings() {
       </div>}
       <label className="flex items-center gap-3 rounded-lg border p-3 text-sm font-medium text-gray-800"><input type="checkbox" checked={!!form.groupEnabled} disabled={!!busy || !form.groupConnected} onChange={e => toggleDestination('groupEnabled', e.target.checked)} className="h-4 w-4" />Gửi thông báo tự động vào nhóm<span className="ml-auto text-xs text-gray-500">{form.groupEnabled ? 'Đang bật' : 'Đang tắt'}</span></label>
       {!form.enabled && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Trợ lý đang tắt. Bật “Bật trợ lý và thông báo Telegram” ở trên để gửi thông báo tự động vào nhóm.</p>}
-      <p className="text-xs text-gray-500">Bật/tắt nơi nhận được lưu ngay. Chọn các loại thông báo cho nhóm rồi bấm Lưu cấu hình. Chỉ những loại đã bật trong phần Thông báo và thời gian mới được gửi.</p>
-      <div className="grid gap-3 sm:grid-cols-2">{notifications.map(([key, label]) => <label key={key} className="flex items-center gap-2 text-sm text-gray-600"><input type="checkbox" checked={!!form.groupNotifications?.[key]} onChange={e => setForm(prev => ({ ...prev, groupNotifications: { ...prev.groupNotifications, [key]: e.target.checked } }))} className="h-4 w-4" />{label}</label>)}</div>
       <p className="text-xs text-gray-500">Nhóm hỗ trợ đầy đủ lịch dạy, công việc, tóm tắt/lưu buổi dạy, nhận ảnh, chấm AI và học phí. Chỉ tài khoản quản trị đã liên kết được dùng lệnh và nút bấm. Kết quả trả ngay trong nhóm/chủ đề nơi yêu cầu; phiên nhập liệu tách khỏi chat riêng.</p>
       {form.groupLastError && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{form.groupLastError}</p>}
-      <button type="button" disabled={!!busy} onClick={save} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"><FiSave /> Lưu cấu hình nhóm</button>
     </section>
 
     <section className="rounded-xl bg-white p-5 shadow-sm">
-      <h2 className="mb-4 flex items-center gap-2 font-semibold text-gray-900"><FiBell className="text-amber-500" /> Thông báo và thời gian</h2>
-      <div className="divide-y">{notifications.map(([key, label, description]) => <label key={key} className="flex items-start gap-3 py-3 text-sm"><input type="checkbox" checked={!!form.notifications?.[key]} onChange={e => setForm(prev => ({ ...prev, notifications: { ...prev.notifications, [key]: e.target.checked } }))} className="mt-1 h-4 w-4" /><span><b className="font-medium text-gray-800">{label}</b><span className="mt-1 block text-xs text-gray-500">{description}</span></span></label>)}</div>
+      <h2 className="mb-4 flex items-center gap-2 font-semibold text-gray-900"><FiBell className="text-amber-500" /> Giờ yên lặng</h2>
       <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3">
-        {[['morningTime', 'Lịch mỗi sáng'], ['eveningTime', 'Tổng kết buổi tối'], ['weeklyTime', 'Kế hoạch tuần · Chủ nhật'], ['quietStart', 'Bắt đầu giờ yên lặng'], ['quietEnd', 'Kết thúc giờ yên lặng']].map(([key, label]) => <label key={key} className="text-xs text-gray-500">{label}<input type="time" value={form[key] || ''} onChange={e => setField(key, e.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2 text-sm text-gray-800" /></label>)}
-        {[['beforeMinutes', 'Nhắc trước buổi · phút', 5, 240], ['afterMinutes', 'Nhắc sau buổi · phút', 5, 240], ['tuitionDay', 'Ngày nhắc học phí hàng tháng', 1, 28]].map(([key, label, min, max]) => <label key={key} className="text-xs text-gray-500">{label}<input type="number" min={min} max={max} value={form[key] ?? ''} onChange={e => setField(key, Number(e.target.value))} className="mt-1 block w-full rounded-lg border px-3 py-2 text-sm text-gray-800" /></label>)}
+        {[['quietStart', 'Bắt đầu giờ yên lặng'], ['quietEnd', 'Kết thúc giờ yên lặng']].map(([key, label]) => <label key={key} className="text-xs text-gray-500">{label}<input type="time" value={form[key] || ''} onChange={e => setField(key, e.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2 text-sm text-gray-800" /></label>)}
       </div>
-      <p className="mt-3 text-xs text-gray-400">Tất cả giờ theo Việt Nam (UTC+7). Thông báo tự động tạm dừng trong giờ yên lặng; lệnh thầy gửi vẫn được xử lý.</p>
+      <p className="mt-3 text-xs text-gray-500">Giờ theo Việt Nam (UTC+7). Thông báo chờ hết giờ yên lặng và chỉ gửi trong ngày dạy. Bot vẫn trả lời lệnh trong giờ yên lặng.</p>
       <button type="button" disabled={!!busy} onClick={save} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"><FiSave />{busy === 'save' ? 'Đang lưu...' : 'Lưu cấu hình'}</button>
     </section>
 

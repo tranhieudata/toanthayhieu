@@ -26,6 +26,7 @@ function populateTeachingSession(query) {
   return query
     .populate('class', 'name')
     .populate('plannedLesson', 'title order course')
+    .populate('plannedExam', 'title')
     .populate('actualLesson', 'title order course')
     .populate('previousSession', 'date status summary')
     .populate('homeworks', 'title dueDate pdfAttachments')
@@ -261,6 +262,7 @@ const getTeachingSessionById = async (req, res) => {
     const session = await TeachingSession.findById(req.params.id)
       .populate('class', 'name')
       .populate('plannedLesson', 'title content order course pdfAttachments')
+      .populate('plannedExam', 'title')
       .populate('actualLesson', 'title content order course pdfAttachments')
       .populate('previousSession')
       .populate('homeworks')
@@ -292,19 +294,26 @@ const getTeachingPlanner = async (req, res) => {
       findPreviousSession(classId, day.$gte),
     ]);
     const recordedLessonId = lessonIdOf(scheduledSession);
-    const plannerLessonId = calendarEntry?.isHoliday ? null
-      : scheduledSession && (sessionId || scheduledSession.status !== 'planned') ? recordedLessonId
+    const useRecordedContent = scheduledSession && (sessionId || scheduledSession.status !== 'planned');
+    const recordedExamId = scheduledSession?.plannedExam;
+    const plannerExamId = calendarEntry?.isHoliday ? null
+      : useRecordedContent || !calendarEntry ? recordedExamId : calendarEntry.exam;
+    const plannerLessonId = calendarEntry?.isHoliday || plannerExamId ? null
+      : useRecordedContent ? recordedLessonId
         : calendarEntry?.lesson || recordedLessonId || (!calendarEntry ? lessonId : null);
-    const matchingSession = scheduledSession && String(recordedLessonId || '') === String(plannerLessonId || '') ? scheduledSession : null;
-    const [materials, populatedCurrentSession] = await Promise.all([
+    const matchingSession = scheduledSession && String(recordedLessonId || '') === String(plannerLessonId || '')
+      && String(recordedExamId || '') === String(plannerExamId || '') ? scheduledSession : null;
+    const [materials, populatedCurrentSession, exam] = await Promise.all([
       loadLessonMaterials({ lessonId: plannerLessonId, classId, createdBy: req.user._id }),
       matchingSession ? populateTeachingSession(TeachingSession.findById(matchingSession._id)) : null,
+      plannerExamId ? Exam.findById(plannerExamId).select('title') : null,
     ]);
 
     res.json({
       previousSession,
       currentSession: populatedCurrentSession,
       lesson: materials.lesson,
+      exam,
       calendarEntry,
       previousPlan,
       slots,
@@ -394,6 +403,7 @@ const updateTeachingSession = async (req, res) => {
     const session = await TeachingSession.findOneAndUpdate({ _id: req.params.id, ...(req.expectedStatus ? { status: req.expectedStatus } : {}), ...(req.expectedUpdatedAt ? { updatedAt: new Date(req.expectedUpdatedAt) } : {}) }, data, { new: true, runValidators: true })
       .populate('class', 'name')
       .populate('plannedLesson', 'title order course')
+      .populate('plannedExam', 'title')
       .populate('actualLesson', 'title order course')
       .populate('previousSession', 'date status summary')
       .populate('homeworks', 'title dueDate pdfAttachments')

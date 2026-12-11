@@ -1,7 +1,6 @@
 const { TelegramTask } = require('../models/Telegram');
-const { localTime, minuteOf, addDateDays } = require('./telegramApi');
-const { eventsForDate, syncEventTasks, pendingSubmissions, tuitionSummary } = require('./telegramData');
-const { enqueue } = require('./telegramMessages');
+const { localTime, addDateDays } = require('./telegramApi');
+const { eventsForDate, syncEventTasks, pendingSubmissions } = require('./telegramData');
 const { enqueueNotification } = require('./telegramGroups');
 
 function eventText(event) {
@@ -24,42 +23,23 @@ async function weeklyText(date) {
 }
 
 async function scheduleNotifications(config, now = new Date()) {
-  const { date, minutes } = localTime(now);
-  const today = await eventsForDate(date);
-  const tomorrow = await eventsForDate(addDateDays(date, 1));
+  const { date } = localTime(now);
+  const [today, tomorrow] = await Promise.all([eventsForDate(date), eventsForDate(addDateDays(date, 1))]);
   await syncEventTasks([...today, ...tomorrow]);
-  const notifications = config.notifications || {};
-  const expiry = new Date(`${addDateDays(date, 1)}T00:00:00+07:00`).toISOString();
-  if (notifications.morning && minutes >= minuteOf(config.morningTime) && minutes < minuteOf(config.eveningTime)) {
-    await enqueueNotification(config, `morning:${date}`, { text: await dailyText(date), type: 'daily', expiresAt: expiry });
+  for (const event of today) {
+    if (!canNotifyTeachingSession(event, now)) continue;
+    await enqueueNotification(config, `teaching-summary:${event.sessionId}`, {
+      type: 'teachingSummary', date, sessionId: String(event.sessionId), text: teachingNotificationText(event),
+    }, now);
   }
-  if (notifications.evening && minutes >= minuteOf(config.eveningTime)) {
-    await enqueueNotification(config, `evening:${date}`, { text: await dailyText(date, true), type: 'daily', expiresAt: expiry });
-  }
-  if (notifications.weekly && new Date(`${date}T00:00:00Z`).getUTCDay() === 0 && minutes >= minuteOf(config.weeklyTime)) {
-    await enqueueNotification(config, `weekly:${date}`, { text: await weeklyText(addDateDays(date, 1)), type: 'weekly', expiresAt: new Date(now.getTime() + 86400000).toISOString() });
-  }
-  for (const event of [...today, ...tomorrow]) {
-    if (notifications.preparation && event.status === 'planned' && now >= new Date(event.startAt - config.beforeMinutes * 60000) && now < event.startAt) {
-      await enqueueNotification(config, `preparation:${event.key}`, { type: 'preparation', event, text: `⏰ Chuẩn bị buổi dạy\n${eventText(event)}`, expiresAt: event.startAt.toISOString() });
-    }
-    if (notifications.journal && event.status === 'planned' && now >= new Date(event.endAt.getTime() + config.afterMinutes * 60000) && now < new Date(event.endAt.getTime() + 6 * 3600000)) {
-      await enqueueNotification(config, `journal:${event.key}`, { type: 'journal', event, text: `📝 Buổi dạy chưa hoàn tất nhật ký\n${eventText(event)}`, expiresAt: new Date(event.endAt.getTime() + 6 * 3600000).toISOString() });
-    }
-  }
-  if (notifications.grading) {
-    const pending = await pendingSubmissions(1000, config.enabledAt || now);
-    for (const item of pending.items) {
-      if (new Date(item.submittedAt || item.createdAt) < new Date(config.enabledAt || now)) continue;
-      const revision = new Date(item.submittedAt || item.createdAt).getTime();
-      await enqueueNotification(config, `submission:${item.kind}:${item._id}:${revision}`, { type: 'submission', kind: item.kind, submissionId: String(item._id), text: `📥 Bài làm mới cần chấm\n${item.class?.name || ''} · ${item.student.name}\n${item.exercise.title}` });
-    }
-  }
-  if (notifications.tuition && Number(date.slice(8)) === config.tuitionDay && minutes >= minuteOf(config.morningTime)) {
-    await enqueueNotification(config, `tuition:${date.slice(0, 7)}`, { type: 'tuition', text: await tuitionSummary(now), expiresAt: expiry });
-  }
-  const postponed = await TelegramTask.find({ doneAt: null, archivedAt: null, dueAt: { $lte: now }, date: { $lt: date } }).limit(30).lean();
-  for (const task of postponed) await enqueue(`task:${task._id}:${new Date(task.dueAt).getTime()}`, { type: 'task', taskId: String(task._id), text: `📌 Việc cần làm\n${task.className}: ${task.text}` });
 }
 
-module.exports = { scheduleNotifications, dailyText, weeklyText, eventText };
+function canNotifyTeachingSession(event, now) {
+  return Boolean(event?.sessionId && event.hasSummary && event.endAt <= now);
+}
+
+function teachingNotificationText(event) {
+  return `✅ Đã lưu tóm tắt buổi dạy · ${event.date.split('-').reverse().join('/')}\n${event.startTime}–${event.endTime} · ${event.className}\n${event.topic}`;
+}
+
+module.exports = { scheduleNotifications, dailyText, weeklyText, canNotifyTeachingSession, teachingNotificationText };

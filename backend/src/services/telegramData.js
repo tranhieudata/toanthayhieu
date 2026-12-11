@@ -56,6 +56,7 @@ async function eventsForDate(date) {
       topic: session?.actualLesson?.title || entry.topic || session?.plannedLesson?.title || 'Chưa chọn bài dự kiến',
       note: entry.note || session?.planningNote || '', sessionId: session?._id,
       status: session?.status || 'planned',
+      hasSummary: Boolean(session?.summary?.trim()),
     };
   }).filter(event => byClass.has(event.classId) && !['skipped', 'rescheduled'].includes(event.status)).sort((a, b) => a.startAt - b.startAt);
 }

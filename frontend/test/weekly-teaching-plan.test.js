@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDays, classLessonGroups, classTeachingCalendar, classWeekPlanEntries, planLessonAutoOpenAt,
+  addDays, classPlanGroups, classTeachingCalendar, classWeekPlanEntries, planLessonAutoOpenAt,
   teachingSessionLink, upcomingPlannedLessons, weekStartFor, weekEntries,
 } from '../src/utils/weeklyTeachingPlan.js';
 
@@ -51,14 +51,19 @@ test('teaching calendar only includes the class weekdays and respects month and 
   assert.deepEqual(classTeachingCalendar({ schedules: [] }, '2026-12'), { weekdays: [], weeks: [] });
 });
 
-test('lesson options only include courses in the selected class and sort lesson order', () => {
-  const catalog = { a: [{ _id: 'a2', order: 2 }, { _id: 'a1', order: 1 }], b: [{ _id: 'b1' }] };
-  const groups = classLessonGroups({ courses: [{ _id: 'a', title: 'Course A' }] }, catalog);
+test('plan options include exams in exam-only courses and preserve lesson and exam order', () => {
+  const catalog = {
+    a: { lessons: [{ _id: 'a2', order: 2 }, { _id: 'a1', order: 1 }] },
+    b: { exams: [{ _id: 'b2' }, { _id: 'b1' }] },
+  };
+  const groups = classPlanGroups({ courses: [{ _id: 'a', title: 'Course A' }] }, catalog);
   assert.deepEqual(groups.map(group => group.id), ['a']);
   assert.equal(groups[0].title, 'Course A');
   assert.deepEqual(groups[0].lessons.map(lesson => lesson._id), ['a1', 'a2']);
-  assert.deepEqual(classLessonGroups({ courses: ['b'] }, catalog)[0].lessons.map(lesson => lesson._id), ['b1']);
-  assert.deepEqual(classLessonGroups({ courses: [] }, catalog), []);
+  const [examCourse] = classPlanGroups({ courses: ['b'] }, catalog);
+  assert.deepEqual(examCourse.lessons, []);
+  assert.deepEqual(examCourse.exams.map(exam => exam._id), ['b2', 'b1']);
+  assert.deepEqual(classPlanGroups({ courses: [] }, catalog), []);
 });
 
 test('class lesson schedules use the saved week and exact planned time', () => {
@@ -68,9 +73,10 @@ test('class lesson schedules use the saved week and exact planned time', () => {
   const holiday = { ...slot, startTime: '19:00', lesson: null, isHoliday: true };
   const notes = { ...slot, startTime: '21:00', lesson: null, note: 'Chuẩn bị bài' };
   const empty = { ...slot, startTime: '22:00', lesson: null };
+  const exam = { ...empty, exam: 'exam-a' };
   const otherClass = { ...slot, class: 'other-class' };
-  const entries = classWeekPlanEntries([repeated, notes, otherClass, empty, holiday, slot, past], 'class');
-  assert.deepEqual(entries, [past, slot, holiday, repeated, notes]);
+  const entries = classWeekPlanEntries([repeated, notes, otherClass, empty, holiday, slot, past, exam], 'class');
+  assert.deepEqual(entries, [past, slot, holiday, repeated, notes, exam]);
   assert.deepEqual(upcomingPlannedLessons(entries, new Date('2026-12-10T00:00:00Z')), [slot]);
   assert.equal(planLessonAutoOpenAt(slot).toISOString(), '2026-12-10T10:00:00.000Z');
 });

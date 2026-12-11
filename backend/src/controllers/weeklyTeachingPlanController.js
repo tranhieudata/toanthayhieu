@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const WeeklyTeachingPlan = require('../models/WeeklyTeachingPlan');
 const Class = require('../models/Class');
 const Lesson = require('../models/Lesson');
+const Exam = require('../models/Exam');
+const Course = require('../models/Course');
 const { syncWeeklyTeachingSessions } = require('../services/syncWeeklyTeachingSessions');
 const { resolveWeeklyPlanLessons } = require('../services/weeklyPlanLessons');
 
@@ -27,9 +29,11 @@ function validateEntries(weekStart, entries) {
     if (typeof (entry.topic ?? '') !== 'string' || typeof (entry.note ?? '') !== 'string') throw new Error('Nội dung kế hoạch không hợp lệ');
     if ((entry.topic || '').length > 500 || (entry.note || '').length > 2000) throw new Error('Bài dự kiến tối đa 500 ký tự, ghi chú tối đa 2000 ký tự');
     if (entry.lesson && !mongoose.isValidObjectId(entry.lesson)) throw new Error('Bài dự kiến không hợp lệ');
+    if (entry.exam && !mongoose.isValidObjectId(entry.exam)) throw new Error('Đề dự kiến không hợp lệ');
+    if (entry.lesson && entry.exam) throw new Error('Mỗi buổi chỉ được chọn một bài học hoặc một đề');
     if (entry.isHoliday != null && typeof entry.isHoliday !== 'boolean') throw new Error('Trạng thái nghỉ không hợp lệ');
-    if (entry.isHoliday && entry.lesson) throw new Error('Buổi nghỉ không được chọn bài học');
-    return { class: entry.class, date: entry.date, startTime: entry.startTime, endTime: entry.endTime, lesson: entry.lesson || null, isHoliday: entry.isHoliday === true, topic: entry.isHoliday ? '' : (entry.topic || '').trim(), note: (entry.note || '').trim() };
+    if (entry.isHoliday && (entry.lesson || entry.exam)) throw new Error('Buổi nghỉ không được chọn bài học hoặc đề');
+    return { class: entry.class, date: entry.date, startTime: entry.startTime, endTime: entry.endTime, lesson: entry.lesson || null, exam: entry.exam || null, isHoliday: entry.isHoliday === true, topic: entry.isHoliday ? '' : (entry.topic || '').trim(), note: (entry.note || '').trim() };
   });
 }
 
@@ -47,18 +51,33 @@ const saveWeeklyTeachingPlan = async (req, res) => {
   try {
     const { weekStart, entries } = req.body;
     const normalized = await resolveWeeklyPlanLessons(validateEntries(weekStart, entries));
-    const selected = normalized.filter(entry => entry.lesson);
+    const selected = normalized.filter(entry => entry.lesson || entry.exam);
     if (selected.length) {
-      const [classes, lessons] = await Promise.all([
+      const lessonIds = selected.flatMap(entry => entry.lesson ? [entry.lesson] : []);
+      const examIds = selected.flatMap(entry => entry.exam ? [entry.exam] : []);
+      const [classes, lessons, exams, courses] = await Promise.all([
         Class.find({ _id: { $in: [...new Set(selected.map(entry => entry.class))] } }).select('courses'),
-        Lesson.find({ _id: { $in: [...new Set(selected.map(entry => entry.lesson))] } }).select('title course'),
+        lessonIds.length ? Lesson.find({ _id: { $in: lessonIds } }).select('title course') : [],
+        examIds.length ? Exam.find({ _id: { $in: examIds } }).select('title') : [],
+        examIds.length ? Course.find({ exams: { $in: examIds } }).select('exams') : [],
       ]);
       const classMap = new Map(classes.map(cls => [String(cls._id), cls]));
       const lessonMap = new Map(lessons.map(lesson => [String(lesson._id), lesson]));
+      const examMap = new Map(exams.map(exam => [String(exam._id), exam]));
+      const courseExams = new Map(courses.map(course => [String(course._id), new Set((course.exams || []).map(String))]));
       for (const entry of selected) {
-        const cls = classMap.get(String(entry.class));
+        const classCourses = (classMap.get(String(entry.class))?.courses || []).map(course => String(course._id || course));
+        if (entry.exam) {
+          const examId = String(entry.exam);
+          const exam = examMap.get(examId);
+          if (!exam || !classCourses.some(courseId => courseExams.get(courseId)?.has(examId))) {
+            throw new Error('Đề dự kiến phải thuộc khóa học có trong lớp đó');
+          }
+          entry.topic = exam.title.slice(0, 500);
+          continue;
+        }
         const lesson = lessonMap.get(String(entry.lesson));
-        if (!cls || !lesson || !(cls.courses || []).some(course => String(course._id || course) === String(lesson.course?._id || lesson.course))) {
+        if (!lesson || !classCourses.includes(String(lesson.course?._id || lesson.course))) {
           throw new Error('Bài dự kiến phải thuộc khóa học có trong lớp đó');
         }
         entry.topic = lesson.title.slice(0, 500);

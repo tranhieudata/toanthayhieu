@@ -9,12 +9,12 @@ const WeeklyTeachingPlan = require('../src/models/WeeklyTeachingPlan');
 const { getTeachingPlanner } = require('../src/controllers/teachingSessionController');
 
 function query(value) {
-  return { populate() { return this; }, select() { return this; }, sort() { return this; }, limit() { return this; }, then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); } };
+  return { populate() { return this; }, select() { return this; }, sort() { return this; }, limit() { return this; }, lean() { return this; }, then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); } };
 }
 const response = () => ({ code: 200, status(code) { this.code = code; return this; }, json(data) { this.data = data; return this; } });
 
 function fixture(t) {
-  t.mock.method(WeeklyTeachingPlan, 'findOne', async () => null);
+  t.mock.method(WeeklyTeachingPlan, 'findOne', () => query(null));
   const sessions = [
     { _id: 'session-a', class: 'class-a', date: new Date('2026-11-04'), startTime: '19:00', plannedLesson: 'lesson-a', summary: 'Content A' },
     { _id: 'session-b', class: 'class-b', date: new Date('2026-11-04'), startTime: '19:00', plannedLesson: 'lesson-b', summary: 'Content B' },
@@ -34,6 +34,7 @@ function fixture(t) {
   t.mock.method(Lesson, 'find', () => query([lessons.suggested]));
   t.mock.method(Exam, 'find', () => query([]));
   t.mock.method(Homework, 'find', () => query([]));
+  return sessions;
 }
 
 test('opening a calendar slot returns only its class, date, lesson and content', async t => {
@@ -65,12 +66,12 @@ test('an unplanned calendar slot does not substitute a suggested lesson', async 
   assert.equal(res.code, 200);
   assert.equal(res.data.currentSession, null);
   assert.equal(res.data.lesson, null);
-  assert.equal(res.data.suggestedLesson._id, 'suggested');
+  assert.equal(res.data.calendarEntry, null);
 });
 
 test('legacy calendar title resolves within the class courses and overrides an unrelated lesson parameter', async t => {
   fixture(t);
-  t.mock.method(WeeklyTeachingPlan, 'findOne', async () => ({ entries: [{ class: 'class-a', date: '2026-11-05', startTime: '19:00', topic: 'Viet lesson', note: 'Prepare test' }] }));
+  t.mock.method(WeeklyTeachingPlan, 'findOne', () => query({ entries: [{ class: 'class-a', date: '2026-11-05', startTime: '19:00', topic: 'Viet lesson', note: 'Prepare test' }] }));
   t.mock.method(Class, 'find', () => query([{ _id: 'class-a', courses: ['course'] }]));
   t.mock.method(Lesson, 'find', filter => query(filter.title ? [{ _id: 'lesson-viet', title: 'Viet lesson', course: 'course' }] : []));
   t.mock.method(Lesson, 'findById', id => query({ _id: id, title: id === 'lesson-viet' ? 'Viet lesson' : 'Wrong exam', content: 'Matching content', course: 'course' }));
@@ -84,11 +85,29 @@ test('legacy calendar title resolves within the class courses and overrides an u
 
 test('an unresolved legacy plan never opens an unrelated suggested lesson', async t => {
   fixture(t);
-  t.mock.method(WeeklyTeachingPlan, 'findOne', async () => ({ entries: [{ class: 'class-a', date: '2026-11-05', startTime: '19:00', topic: 'Missing lesson' }] }));
+  t.mock.method(WeeklyTeachingPlan, 'findOne', () => query({ entries: [{ class: 'class-a', date: '2026-11-05', startTime: '19:00', topic: 'Missing lesson' }] }));
   t.mock.method(Class, 'find', () => query([{ _id: 'class-a', courses: ['course'] }]));
   t.mock.method(Lesson, 'find', () => query([]));
   const res = response();
   await getTeachingPlanner({ query: { classId: 'class-a', date: '2026-11-05', startTime: '19:00', lessonId: 'wrong-exam', fromSchedule: '1' }, user: { _id: 'admin' } }, res);
-  assert.equal(res.code, 400);
-  assert.equal(res.data.lesson, undefined);
+  assert.equal(res.code, 200);
+  assert.equal(res.data.lesson, null);
+  assert.equal(res.data.calendarEntry.topic, 'Missing lesson');
+});
+
+test('opening an exam slot loads its exact exam and journal without resolving a lesson', async t => {
+  const sessions = fixture(t);
+  const slot = { class: 'class-a', date: '2026-11-05', startTime: '19:00', exam: 'exam-a', topic: 'Kiểm tra giữa kỳ' };
+  const exam = { _id: slot.exam, title: slot.topic };
+  sessions.push({ _id: 'exam-session', class: slot.class, date: new Date(slot.date), startTime: slot.startTime, plannedExam: exam._id, status: 'planned' });
+  t.mock.method(WeeklyTeachingPlan, 'findOne', () => query({ entries: [slot] }));
+  t.mock.method(Exam, 'findById', id => query(id === exam._id ? exam : null));
+  const readLesson = t.mock.method(Lesson, 'findById', () => { throw new Error('Unexpected lesson lookup'); });
+  const res = response();
+  await getTeachingPlanner({ query: { classId: slot.class, date: slot.date, startTime: slot.startTime }, user: { _id: 'admin' } }, res);
+  assert.equal(res.code, 200);
+  assert.equal(res.data.lesson, null);
+  assert.equal(res.data.exam, exam);
+  assert.equal(res.data.currentSession._id, 'exam-session');
+  assert.equal(readLesson.mock.callCount(), 0);
 });
