@@ -1,29 +1,45 @@
 const TuitionRecord = require('../models/TuitionRecord');
 const Class = require('../models/Class');
 const User = require('../models/User');
-const WeeklyTeachingPlan = require('../models/WeeklyTeachingPlan');
 const { isValidObjectId } = require('mongoose');
-const { calculateTuition, scheduledTuitionDates, tuitionBaseSessions } = require('../services/tuitionAmounts');
+const { billingMonthKey, calculateTuition, scheduledTuitionDates, tuitionBaseSessions } = require('../services/tuitionAmounts');
+const { loadTuitionPlanEntries, loadTuitionWeeklyPlan } = require('../services/tuitionWeeklyPlan');
 const { getClassJoinDates } = require('../services/classJoinDates');
+
+function validPeriod(month, year) {
+  return Number.isInteger(month) && month >= 1 && month <= 12
+    && Number.isInteger(year) && year >= 1900 && year <= 9999;
+}
 
 const getPlannedTuitionHolidays = async (req, res) => {
   try {
     const { classId } = req.query;
     const month = Number(req.query.month);
     const year = Number(req.query.year);
-    if (!isValidObjectId(classId) || !Number.isInteger(month) || month < 1 || month > 12 ||
-        !Number.isInteger(year) || year < 1900 || year > 9999) {
+    if (!isValidObjectId(classId) || !validPeriod(month, year)) {
       return res.status(400).json({ message: 'Lớp hoặc tháng học phí không hợp lệ' });
     }
-    const period = `${year}-${String(month).padStart(2, '0')}`;
-    const plans = await WeeklyTeachingPlan.find({
-      entries: { $elemMatch: { class: classId, isHoliday: true, date: { $gte: `${period}-01`, $lte: `${period}-31` } } },
-    }).select('entries').lean();
-    const holidays = plans.flatMap(plan => plan.entries
-      .filter(entry => String(entry.class) === classId && entry.isHoliday && entry.date.startsWith(period))
-      .map(({ date, startTime, endTime, note }) => ({ date, startTime, endTime, note })));
+    const entries = await loadTuitionPlanEntries(classId, billingMonthKey(month, year));
+    const holidays = entries.filter(entry => entry.isHoliday)
+      .map(({ date, startTime, endTime, note }) => ({ date, startTime, endTime, note }));
     holidays.sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
     res.json(holidays);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+const getPlannedTuitionSchedule = async (req, res) => {
+  try {
+    const { classId } = req.query;
+    const month = Number(req.query.month);
+    const year = Number(req.query.year);
+    if (!isValidObjectId(classId) || !validPeriod(month, year)) {
+      return res.status(400).json({ message: 'Lớp hoặc tháng học phí không hợp lệ' });
+    }
+    const classroom = await Class.findById(classId).select('schedules startDate endDate isActive').lean();
+    if (!classroom) return res.status(404).json({ message: 'Không tìm thấy lớp học' });
+    res.json(await loadTuitionWeeklyPlan(classroom, billingMonthKey(month, year)));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -62,29 +78,42 @@ const getTuitionRecord = async (req, res) => {
 const upsertTuitionRecord = async (req, res) => {
   try {
     const { classId, month, year, totalSessions, holidaySessions, holidayDates, feePerSession, studentAdjustments, note } = req.body;
-    if (!classId || !month || !year || totalSessions == null || feePerSession == null) {
+    const useWeeklyPlan = req.body.useWeeklyPlan === true;
+    if (!classId || !month || !year || (!useWeeklyPlan && totalSessions == null) || feePerSession == null) {
       return res.status(400).json({ message: 'Thiếu thông tin bắt buộc' });
     }
 
     const period = { month: Number(month), year: Number(year) };
-    if (!Number.isInteger(period.month) || period.month < 1 || period.month > 12 ||
-        !Number.isInteger(period.year) || period.year < 1900 || period.year > 9999) {
+    if (!validPeriod(period.month, period.year)) {
       return res.status(400).json({ message: 'Tháng hoặc năm học phí không hợp lệ' });
     }
     const [existingRecord, classroom] = await Promise.all([
       TuitionRecord.findOne({ class: classId, ...period }),
-      Class.findById(classId).select('students schedules').lean(),
+      Class.findById(classId).select('students schedules startDate endDate isActive').lean(),
     ]);
     if (!classroom) return res.status(404).json({ message: 'Không tìm thấy lớp học' });
 
-    const scheduledDates = existingRecord?.scheduledDates ?? scheduledTuitionDates(classroom.schedules || [], period.month, period.year);
-    const holidayCount = Number(holidaySessions) || 0;
-    const datedHolidays = holidayDates ?? (existingRecord?.holidayDates || []).slice(0, holidayCount);
-    if (!Array.isArray(datedHolidays) || new Set(datedHolidays).size !== datedHolidays.length ||
-        datedHolidays.length > holidayCount || datedHolidays.some(date => !scheduledDates.includes(date))) {
-      return res.status(400).json({ message: 'Ngày nghỉ phải thuộc lịch của tháng và không vượt số buổi nghỉ' });
+    let billing;
+    let plannedHolidays;
+    if (useWeeklyPlan) {
+      const { plannedHolidays: holidays, ...schedule } = await loadTuitionWeeklyPlan(classroom, billingMonthKey(period.month, period.year));
+      plannedHolidays = holidays;
+      billing = { ...period, ...schedule };
+    } else {
+      const scheduledDates = existingRecord?.scheduledDates ?? scheduledTuitionDates(classroom.schedules || [], period.month, period.year);
+      const holidayCount = Number(holidaySessions) || 0;
+      const datedHolidays = holidayDates ?? (existingRecord?.holidayDates || []).slice(0, holidayCount);
+      const remainingDates = [...scheduledDates];
+      if (!Array.isArray(datedHolidays) || datedHolidays.length > holidayCount || datedHolidays.some(date => {
+        const index = remainingDates.indexOf(date);
+        if (index === -1) return true;
+        remainingDates.splice(index, 1);
+        return false;
+      })) {
+        return res.status(400).json({ message: 'Ngày nghỉ phải thuộc lịch của tháng và không vượt số buổi nghỉ' });
+      }
+      billing = { ...period, scheduledDates, holidayDates: datedHolidays, totalSessions: Number(totalSessions), holidaySessions: holidayCount };
     }
-    const billing = { ...period, scheduledDates, holidayDates: datedHolidays, totalSessions: Number(totalSessions), holidaySessions: holidayCount };
     const roster = new Set((classroom.students || []).map(String));
     const joinDates = await getClassJoinDates(classId, [...roster]);
     const existingAdjustmentByStudent = new Map(
@@ -138,7 +167,7 @@ const upsertTuitionRecord = async (req, res) => {
       { upsert: true, new: true, runValidators: true }
     ).populate('studentAdjustments.student', 'name email');
 
-    res.json(record);
+    res.json(useWeeklyPlan ? { ...record.toObject(), plannedHolidays } : record);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -290,4 +319,4 @@ const getRevenueReport = async (req, res) => {
   }
 };
 
-module.exports = { getTuitionRecord, upsertTuitionRecord, listTuitionRecords, deleteTuitionRecord, updateClassFee, getRevenueReport, updateTuitionPayment, getPlannedTuitionHolidays };
+module.exports = { getTuitionRecord, upsertTuitionRecord, listTuitionRecords, deleteTuitionRecord, updateClassFee, getRevenueReport, updateTuitionPayment, getPlannedTuitionHolidays, getPlannedTuitionSchedule };

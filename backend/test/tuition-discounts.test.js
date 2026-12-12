@@ -7,6 +7,7 @@ const Class = require('../src/models/Class');
 const TuitionRecord = require('../src/models/TuitionRecord');
 const User = require('../src/models/User');
 const ClassEnrollment = require('../src/models/ClassEnrollment');
+const WeeklyTeachingPlan = require('../src/models/WeeklyTeachingPlan');
 require('../src/models/Course');
 const { getClassById } = require('../src/controllers/classController');
 const { getTuitionRecord, getRevenueReport, upsertTuitionRecord } = require('../src/controllers/tuitionController');
@@ -40,6 +41,7 @@ test('tuition tracks account discounts, join dates and saved monthly amounts', a
     app.use('/api/users', require('../src/routes/users'));
     app.use('/api/classes', require('../src/routes/classes'));
     app.use('/api/class-enrollments', require('../src/routes/classEnrollments'));
+    app.use('/api/tuition', require('../src/routes/tuition'));
     server = await new Promise(resolve => {
       const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
     });
@@ -185,6 +187,32 @@ test('tuition tracks account discounts, join dates and saved monthly amounts', a
     const archived = await save(rows, { ...monthBody, holidayDates: ['2026-12-28'] });
     assert.equal(archived.body.studentAdjustments[0].joinedOn, '2026-12-21');
     assert.equal(archived.body.studentAdjustments[0].baseSessions, 1);
+
+    const plannedEntries = [
+      { date: '2026-12-07', startTime: '08:00', endTime: '09:00', isHoliday: true },
+      { date: '2026-12-21', startTime: '10:00', endTime: '11:00', isHoliday: true },
+      { date: '2026-12-21', startTime: '11:00', endTime: '12:00', isHoliday: true },
+      { date: '2026-12-22', startTime: '08:00', endTime: '09:00' },
+    ].map(entry => ({ ...entry, class: decemberClass._id }));
+    await WeeklyTeachingPlan.create([
+      { weekStart: '2026-12-07', entries: plannedEntries.slice(0, 1) },
+      { weekStart: '2026-12-21', entries: plannedEntries.slice(1) },
+    ]);
+    const schedulePath = `/planned-schedule?classId=${decemberClass._id}&month=12&year=2026`;
+    const preview = await request('GET', schedulePath, undefined, 'tuition');
+    assert.equal(preview.statusCode, 200, preview.body.message);
+    assert.deepEqual(preview.body.scheduledDates, [
+      '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-21', '2026-12-21', '2026-12-22', '2026-12-28',
+    ]);
+    assert.deepEqual(preview.body.holidayDates, ['2026-12-07', '2026-12-21', '2026-12-21']);
+    const planBilling = await request('POST', '', {
+      ...monthBody, totalSessions: 99, holidayDates: [], useWeeklyPlan: true, feePerSession: 100000, studentAdjustments: rows,
+    }, 'tuition');
+    assert.equal(planBilling.statusCode, 200, planBilling.body.message);
+    assert.equal(planBilling.body.totalSessions, 7);
+    assert.equal(planBilling.body.holidaySessions, 3);
+    assert.deepEqual(planBilling.body.holidayDates, preview.body.holidayDates);
+    assert.deepEqual(planBilling.body.studentAdjustments.map(row => row.baseSessions), [1, null, 0, 3]);
 
     const newGroup = await Class.create({ name: 'Lớp mới' });
     const added = await request('POST', '/admin-add', { classId: newGroup._id, studentId: fixed._id }, 'class-enrollments');

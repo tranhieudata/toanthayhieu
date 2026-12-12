@@ -269,6 +269,43 @@ export default function AdminTeachingSessions() {
     return () => { ++plannerRequestRef.current; };
   }, [loadedClassId, selectedClassId, sessionDate, sessionStartTime, journalSessionId, routeKey]);
 
+  const summarySessionId = currentSession?.weeklyPlanKey && selectedLessonId && !currentSession.summary?.trim()
+    && ['planned', 'completed', 'partial'].includes(currentSession.status) ? currentSession._id : null;
+  const summaryEndTime = currentSession?.endTime;
+
+  useEffect(() => {
+    if (!summarySessionId || !summaryEndTime || saving || generatingSummary) return;
+    const endsAt = Date.parse(`${sessionDate}T${summaryEndTime}:00+07:00`);
+    if (!Number.isFinite(endsAt)) return;
+    const requestId = plannerRequestRef.current;
+    const controller = new AbortController();
+    let checking = false;
+
+    async function refreshSummary() {
+      if (checking || document.hidden || Date.now() < endsAt) return;
+      checking = true;
+      try {
+        const { data } = await api.get(`/teaching-sessions/${summarySessionId}`, { signal: controller.signal });
+        if (controller.signal.aborted || requestId !== plannerRequestRef.current || !data?.summary?.trim()) return;
+        setCurrentSession(data);
+        setSessions(prev => upsertSession(prev, data));
+        setForm(prev => prev.summary ? prev : { ...prev, summary: data.summary });
+      } catch {
+        // A temporary request failure can be retried on the next refresh.
+      } finally {
+        checking = false;
+      }
+    }
+
+    const timer = window.setInterval(refreshSummary, 30000);
+    document.addEventListener('visibilitychange', refreshSummary);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshSummary);
+    };
+  }, [summarySessionId, summaryEndTime, sessionDate, saving, generatingSummary]);
+
   const selectSlot = (date, startTime = '', sessionId = '') => {
     if (date === sessionDate && startTime === sessionStartTime && sessionId === journalSessionId) return;
     ++plannerRequestRef.current;
@@ -344,6 +381,7 @@ export default function AdminTeachingSessions() {
         : await api.post('/teaching-sessions', payload);
       if (requestId !== plannerRequestRef.current) return;
       setCurrentSession(data || null);
+      setForm(prev => prev.summary === form.summary ? { ...prev, summary: data?.summary || '' } : prev);
       setSessions((prev) => upsertSession(prev, data));
       toast.success('Đã lưu buổi dạy');
       await loadSessions();

@@ -4,7 +4,7 @@ import api, { getUploadUrl } from '../../api/axios';
 import toast from 'react-hot-toast';
 import { FiSave, FiSettings, FiDollarSign, FiUsers, FiCalendar, FiInfo, FiPrinter, FiX } from 'react-icons/fi';
 import { todayKey } from '../../utils/weeklyTeachingPlan';
-import { billingMonthKey, scheduledTuitionDates, tuitionBaseSessions } from '../../utils/tuitionSessions';
+import { billingMonthKey, tuitionBaseSessions } from '../../utils/tuitionSessions';
 
 const DAY_NAMES = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const MONTH_NAMES = ['Tháng 1','Tháng 2','Tháng 3','Tháng 4','Tháng 5','Tháng 6','Tháng 7','Tháng 8','Tháng 9','Tháng 10','Tháng 11','Tháng 12'];
@@ -61,12 +61,8 @@ export default function AdminTuition() {
   const [showFeeEdit, setShowFeeEdit] = useState(false);
 
   // Tuition record state
-  const [totalSessions, setTotalSessions] = useState(0);
-  const [holidaySessions, setHolidaySessions] = useState(0);
-  const [scheduledDates, setScheduledDates] = useState([]);
-  const [holidayDates, setHolidayDates] = useState([]);
-  const [plannedHolidays, setPlannedHolidays] = useState([]);
-  const [plannedHolidaysError, setPlannedHolidaysError] = useState(false);
+  const [billing, setBilling] = useState(null);
+  const { totalSessions = 0, holidaySessions = 0, scheduledDates = [], holidayDates = [], plannedHolidays = [] } = billing || {};
   const [recordNote, setRecordNote] = useState('');
   const [studentAdjustments, setStudentAdjustments] = useState([]);
   const [existingRecordId, setExistingRecordId] = useState(null);
@@ -95,24 +91,21 @@ export default function AdminTuition() {
     setLoadedRecordKey(null);
     if (!selectedClass) return;
     try {
-      const [{ data: cls }, { data: record }] = await Promise.all([
+      const params = { classId: selectedClass, month, year };
+      const [{ data: cls }, { data: record }, { data: schedule }] = await Promise.all([
         api.get(`/classes/${selectedClass}`, { signal }),
-        api.get('/tuition', { params: { classId: selectedClass, month, year }, signal }),
+        api.get('/tuition', { params, signal }),
+        api.get('/tuition/planned-schedule', { params, signal }),
       ]);
       if (signal.aborted) return;
       setClassData(cls);
       const fee = cls.feePerSession || 0;
       setFeePerSession(fee);
       setEditFeeInput(String(fee));
-      const dates = record?.scheduledDates ?? scheduledTuitionDates(cls.schedules || [], month, year);
-      setScheduledDates(dates);
-      setTotalSessions(dates.length);
-      setHolidayDates(record?.holidayDates || []);
+      setBilling(schedule);
 
       if (record) {
         setExistingRecordId(record._id);
-        setTotalSessions(record.totalSessions);
-        setHolidaySessions(record.holidaySessions);
         setFeePerSession(record.feePerSession);
         setEditFeeInput(String(record.feePerSession));
         setRecordNote(record.note || '');
@@ -142,7 +135,6 @@ export default function AdminTuition() {
         );
       } else {
         setExistingRecordId(null);
-        setHolidaySessions(0);
         setRecordNote('');
         setStudentAdjustments(
           (cls.students || [])
@@ -161,18 +153,6 @@ export default function AdminTuition() {
     loadRecord(controller.signal);
     return () => controller.abort();
   }, [loadRecord]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setPlannedHolidays([]);
-    setPlannedHolidaysError(false);
-    if (selectedClass) {
-      api.get('/tuition/planned-holidays', { params: { classId: selectedClass, month, year }, signal: controller.signal })
-        .then(({ data }) => { if (!controller.signal.aborted) setPlannedHolidays(data); })
-        .catch(() => { if (!controller.signal.aborted) setPlannedHolidaysError(true); });
-    }
-    return () => controller.abort();
-  }, [selectedClass, month, year]);
 
   const effectiveSessions = Math.max(0, totalSessions - holidaySessions);
 
@@ -195,15 +175,6 @@ export default function AdminTuition() {
     setStudentAdjustments((prev) => prev.map((adj, index) => index === idx ? { ...adj, ...changes } : adj));
   };
 
-  const changeHolidayCount = (value) => {
-    setHolidaySessions(value);
-    setHolidayDates(dates => dates.slice(0, value));
-  };
-
-  const toggleHolidayDate = (date) => {
-    setHolidayDates(dates => dates.includes(date) ? dates.filter(item => item !== date) : [...dates, date].sort());
-  };
-
   const handleSaveFee = async () => {
     try {
       await api.patch('/tuition/class-fee', { classId: selectedClass, feePerSession: Number(editFeeInput) });
@@ -223,9 +194,7 @@ export default function AdminTuition() {
         classId: selectedClass,
         month,
         year,
-        totalSessions,
-        holidaySessions,
-        holidayDates,
+        useWeeklyPlan: true,
         feePerSession,
         studentAdjustments: studentAdjustments.map((a) => ({
           student: a.student,
@@ -238,7 +207,13 @@ export default function AdminTuition() {
         note: recordNote,
       });
       const savedByStudent = new Map(record.studentAdjustments.map(adj => [String(getEntityId(adj.student)), adj]));
-      setScheduledDates(record.scheduledDates || scheduledDates);
+      setBilling({
+        totalSessions: record.totalSessions,
+        holidaySessions: record.holidaySessions,
+        scheduledDates: record.scheduledDates,
+        holidayDates: record.holidayDates,
+        plannedHolidays: record.plannedHolidays,
+      });
       setStudentAdjustments(previous => previous.map(adj => {
         const saved = savedByStudent.get(adj.student);
         return saved ? { ...adj, joinedOn: saved.joinedOn || '', baseSessions: saved.baseSessions, discountType: saved.discountType, discountValue: saved.discountValue } : adj;
@@ -356,17 +331,13 @@ export default function AdminTuition() {
           <div className="bg-white rounded-xl shadow-sm p-6">
             <h2 className="font-semibold text-gray-800 mb-4 flex items-center gap-2"><FiCalendar /> Số buổi trong tháng {month}/{year}</h2>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
-              <div>
-                <label className="block text-xs text-gray-500 mb-1">Tổng buổi (tự tính theo lịch)</label>
-                <input type="number" min="0" disabled={saving} className="border border-gray-300 rounded-lg px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-blue-500" value={totalSessions} onChange={(e) => {
-                  const count = Math.max(0, Number(e.target.value));
-                  setTotalSessions(count);
-                  if (holidaySessions > count) changeHolidayCount(count);
-                }} />
+              <div className="rounded-lg bg-gray-50 p-3 text-center">
+                <div className="text-xs text-gray-500">Tổng buổi theo kế hoạch</div>
+                <div className="text-2xl font-bold text-gray-800">{totalSessions}</div>
               </div>
-              <div>
-                <label className="block text-xs text-gray-500 mb-1">Ngày nghỉ lễ / cả lớp nghỉ</label>
-                <input type="number" min="0" max={totalSessions} disabled={saving} className="border border-gray-300 rounded-lg px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-blue-500" value={holidaySessions} onChange={(e) => changeHolidayCount(Math.min(totalSessions, Math.max(0, Number(e.target.value))))} />
+              <div className="rounded-lg bg-amber-50 p-3 text-center">
+                <div className="text-xs text-gray-500">Buổi nghỉ theo kế hoạch</div>
+                <div className="text-2xl font-bold text-amber-800">{holidaySessions}</div>
               </div>
               <div className="bg-blue-50 rounded-lg p-3 text-center">
                 <div className="text-xs text-gray-500">Buổi thực học</div>
@@ -377,10 +348,9 @@ export default function AdminTuition() {
                 <div className="text-xl font-bold text-green-700">{formatVND(effectiveSessions * feePerSession)}</div>
               </div>
             </div>
-            {plannedHolidaysError && <p className="mt-4 text-sm text-red-600">Không tải được các buổi nghỉ từ kế hoạch tuần.</p>}
             {plannedHolidays.length > 0 && (
               <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm">
-                <p className="font-medium text-amber-900">Buổi nghỉ theo kế hoạch tuần ({plannedHolidays.length})</p>
+                <p className="font-medium text-amber-900">Ngày nghỉ trong Kế hoạch tuần</p>
                 <ul className="mt-1 space-y-1 text-amber-900">
                   {plannedHolidays.map(({ date, startTime, endTime, note }) => (
                     <li key={`${date}:${startTime}`}>
@@ -389,20 +359,6 @@ export default function AdminTuition() {
                   ))}
                 </ul>
               </div>
-            )}
-            {holidaySessions > 0 && scheduledDates.length > 0 && (
-              <details className="mt-4 rounded-lg border border-gray-200 px-3 py-2">
-                <summary className="cursor-pointer text-sm font-medium text-gray-700">Chọn ngày nghỉ ({holidayDates.length}/{holidaySessions})</summary>
-                <p className="mt-2 text-xs text-gray-500">Chọn đúng ngày để học sinh mới chỉ trừ buổi nghỉ từ ngày vào lớp. Buổi nghỉ chưa chọn ngày được trừ vào số buổi riêng.</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {scheduledDates.map(date => (
-                    <label key={date} className="flex items-center gap-1.5 rounded border px-2 py-1 text-sm">
-                      <input type="checkbox" checked={holidayDates.includes(date)} disabled={saving || (!holidayDates.includes(date) && holidayDates.length >= holidaySessions)} onChange={() => toggleHolidayDate(date)} />
-                      {formatDay(date)}
-                    </label>
-                  ))}
-                </div>
-              </details>
             )}
             <div className="mt-4">
               <label className="block text-xs text-gray-500 mb-1">Ghi chú bảng học phí</label>

@@ -14,8 +14,8 @@ export function scheduledTuitionDates(schedules = [], month, year) {
 export function tuitionBaseSessions({ period, effectiveSessions, holidaySessions, scheduledDates, holidayDates }, joinedOn) {
   if (!joinedOn || joinedOn.slice(0, 7) < period) return effectiveSessions;
   if (joinedOn.slice(0, 7) > period) return 0;
-  const holidays = new Set(holidayDates);
-  const scheduledFromJoin = scheduledDates.filter(date => date >= joinedOn && !holidays.has(date)).length;
-  const undatedHolidays = Math.max(0, holidaySessions - holidays.size);
-  return Math.min(effectiveSessions, Math.max(0, scheduledFromJoin - undatedHolidays));
+  const scheduledFromJoin = scheduledDates.filter(date => date >= joinedOn).length;
+  const datedHolidaysFromJoin = holidayDates.filter(date => date >= joinedOn).length;
+  const undatedHolidays = Math.max(0, holidaySessions - holidayDates.length);
+  return Math.min(effectiveSessions, Math.max(0, scheduledFromJoin - datedHolidaysFromJoin - undatedHolidays));
 }

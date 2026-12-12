@@ -26,6 +26,7 @@ test('Telegram integration: private pairing, reminders, callbacks, uploads and A
     const { processUpdate } = require('../src/services/telegramInteractions');
     const { eventsForDate, pendingSubmissions } = require('../src/services/telegramData');
     const { scheduleNotifications } = require('../src/services/telegramScheduler');
+    const { createDueTeachingSummaries } = require('../src/services/teachingSummaryWorker');
     const { deliveryContent, drainDeliveries } = require('../src/services/telegramWorker');
     const { enqueue } = require('../src/services/telegramMessages');
     const { decryptToken } = require('../src/services/telegramApi');
@@ -128,7 +129,12 @@ test('Telegram integration: private pairing, reminders, callbacks, uploads and A
       await TelegramDelivery.updateOne({ key: 'preserve-same-token' }, { state: 'canceled' });
     });
 
-    await t.test('only ended sessions with a saved same-day summary are queued, once per session', async () => {
+    await t.test('automatic summaries without a Gemini key are saved and queued only after class on the same day', async t => {
+      const originalKey = process.env.GEMINI_API_KEY;
+      delete process.env.GEMINI_API_KEY;
+      t.after(() => {
+        if (originalKey !== undefined) process.env.GEMINI_API_KEY = originalKey;
+      });
       const events = await eventsForDate('2026-11-04');
       assert.equal(events[0].className, classroom.name);
       assert.equal(events[0].topic, lesson.title);
@@ -136,8 +142,13 @@ test('Telegram integration: private pairing, reminders, callbacks, uploads and A
       const config = await cfg();
       await scheduleNotifications(config, afterClass);
       assert.equal(await TelegramDelivery.countDocuments({ state: 'pending' }), 0);
-      await Session.updateOne({ _id: session._id }, { summary: 'Tóm tắt đã lưu' });
-      await scheduleNotifications(config, new Date('2026-11-04T13:59:00Z'));
+      const beforeClass = new Date('2026-11-04T13:59:00Z');
+      await createDueTeachingSummaries(beforeClass);
+      assert.equal((await Session.findById(session._id)).summary, '');
+      await createDueTeachingSummaries(afterClass);
+      const { summary } = await Session.findById(session._id);
+      assert.match(summary, /Nội dung chính của buổi học là Viet lesson\./);
+      await scheduleNotifications(config, beforeClass);
       await scheduleNotifications(config, new Date('2026-11-04T17:00:00Z'));
       assert.equal(await TelegramDelivery.countDocuments({ state: 'pending' }), 0);
       await scheduleNotifications(config, afterClass);
@@ -156,10 +167,10 @@ test('Telegram integration: private pairing, reminders, callbacks, uploads and A
       assert.equal(await deliveryContent(config, delivery, afterClass), null);
       await Session.updateOne({ _id: session._id }, { status: 'planned', summary: '' });
       assert.equal(await deliveryContent(config, delivery, afterClass), null);
+      await Session.updateOne({ _id: session._id }, { summary });
     });
 
     await t.test('delivery queue sends once, honors quiet hours and cancels legacy alerts', async () => {
-      await Session.updateOne({ _id: session._id }, { summary: 'Tóm tắt đã lưu' });
       await enqueue('morning:legacy', { text: 'Legacy daily alert', type: 'daily' });
       const quietConfig = await cfg(); quietConfig.quietStart = '00:00'; quietConfig.quietEnd = '23:59';
       const count = sent.length;

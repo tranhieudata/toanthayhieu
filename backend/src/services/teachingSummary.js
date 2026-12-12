@@ -89,16 +89,18 @@ Yêu cầu:
 - Không thêm lời chào, ngày học, lời cảm ơn, lời chúc, chữ ký, đường dẫn hoặc nội dung ngoài dữ liệu đã cho.
 - Chỉ dùng văn bản thường. Không có công thức toán, phép tính, ký hiệu toán học, LaTeX hoặc mã HTML/Markdown.`;
 
-  try {
-    const body = shortLessonSummary(await generateGeminiContent(prompt));
-    if (!body || body.length > 450 || hasMathSyntax(body)) throw new Error('Gemini chưa trả về tóm tắt hợp lệ');
-    return { summary: formatSummary(body), source: 'gemini' };
-  } catch (error) {
-    if (!allowFallback) throw error;
-    console.warn(`[Teaching summary Gemini] fallback used: ${error.message}`);
-    const body = lessonSummaryFallback(lesson.content, plainTopic(lesson.title));
-    return { summary: formatSummary(body), source: 'fallback' };
+  if (process.env.GEMINI_API_KEY || !allowFallback) {
+    try {
+      const body = shortLessonSummary(await generateGeminiContent(prompt));
+      if (!body || body.length > 450 || hasMathSyntax(body)) throw new Error('Gemini chưa trả về tóm tắt hợp lệ');
+      return { summary: formatSummary(body), source: 'gemini' };
+    } catch (error) {
+      if (!allowFallback) throw error;
+      console.warn(`[Teaching summary Gemini] fallback used: ${error.message}`);
+    }
   }
+  const body = lessonSummaryFallback(lesson.content, plainTopic(lesson.title));
+  return { summary: formatSummary(body), source: 'fallback' };
 }
 
 module.exports = { writeTeachingSummary, parentHomeworkLinks };

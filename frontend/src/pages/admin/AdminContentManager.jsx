@@ -1,10 +1,11 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
 import { FiBook, FiFileText, FiLayers, FiPlus, FiEdit2, FiTrash2, FiX, FiChevronRight, FiArrowLeft, FiDownload, FiEye, FiToggleLeft, FiToggleRight, FiPrinter, FiMenu, FiZap, FiExternalLink } from 'react-icons/fi';
 import VN_MATH_CURRICULUM from '../../utils/vnMathCurriculum';
 import { openAuthenticatedPage } from '../../utils/authSession';
+import { gradeNumber } from '../../utils/classGrade';
 import AdminCourseExamList from '../../components/AdminCourseExamList';
 import CourseExamPicker from '../../components/CourseExamPicker';
 import 'katex/dist/katex.min.css';
@@ -413,11 +414,23 @@ export default function AdminContentManager() {
 
   const visibleLessons = lessons.filter(l => String(l.title || '').toLowerCase().includes(searchLesson.toLowerCase()));
   const canReorderLessons = selectedCourse && !searchLesson.trim();
+  const sortedCourses = useMemo(() => {
+    const levelById = new Map(classLevels.map(level => [level._id, level]));
+    return courses.map(course => {
+      const level = levelById.get(course.level?._id || course.level) || course.level;
+      const titleGrade = course.title?.match(/\b(?:lớp|lop|khối|khoi|toán|toan)\s*(\d{1,2})\b/i)?.[1];
+      return { course, level, grade: gradeNumber(level) ?? gradeNumber({ name: titleGrade }) };
+    }).sort((a, b) => (a.grade ?? 13) - (b.grade ?? 13));
+  }, [courses, classLevels]);
   const totalCoursePages = Math.max(1, Math.ceil(courses.length / COURSES_PER_PAGE));
   const safeCoursePage = Math.min(coursePage, totalCoursePages);
   const coursePageStart = (safeCoursePage - 1) * COURSES_PER_PAGE;
   const coursePageEnd = Math.min(coursePageStart + COURSES_PER_PAGE, courses.length);
-  const paginatedCourses = courses.slice(coursePageStart, coursePageEnd);
+  const courseGroups = new Map();
+  for (const item of sortedCourses.slice(coursePageStart, coursePageEnd)) {
+    if (!courseGroups.has(item.grade)) courseGroups.set(item.grade, []);
+    courseGroups.get(item.grade).push(item);
+  }
   const totalLessonPages = Math.max(1, Math.ceil(visibleLessons.length / LESSONS_PER_PAGE));
   const safeLessonPage = Math.min(lessonPage, totalLessonPages);
   const lessonPageStart = (safeLessonPage - 1) * LESSONS_PER_PAGE;
@@ -529,57 +542,70 @@ export default function AdminContentManager() {
                 <p className="text-sm mt-2">Hãy tạo khóa học đầu tiên của bạn</p>
               </div>
             ) : (
-              <div className="space-y-3">
-                {paginatedCourses.map(course => (
-                  <div
-                    key={course._id}
-                    className="card p-4 hover:shadow-md transition-shadow cursor-pointer"
-                    onClick={() => setSearchParams({ course: course._id })}
-                  >
-                    <div className="flex flex-col sm:flex-row justify-between items-start gap-3">
-                      <div className="flex-1 min-w-0">
-                        <h3 className="text-base font-bold text-gray-900 break-words">{course.title}</h3>
-                        <p className="text-gray-600 text-sm mt-1 line-clamp-2">{course.description}</p>
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-gray-500">
-                          {course.level && (
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full font-medium ${course.level.bgColor} ${course.level.textColor}`}>{course.level.name}</span>
-                          )}
-                          <span>⏱️ {course.duration || '—'}</span>
-                          <span>{course.isPublished ? '✅ Đã công khai' : '🔒 Nháp'}</span>
-                        </div>
-                      </div>
-                      <div className="flex gap-1 shrink-0" onClick={e => e.stopPropagation()}>
-                        <button
+              <div className="space-y-6">
+                {[...courseGroups].map(([grade, items]) => (
+                  <section key={grade ?? 'unassigned'} aria-labelledby={`course-grade-${grade ?? 'unassigned'}`}
+                    className={`overflow-hidden rounded-xl border bg-white shadow-sm ${grade ? 'border-blue-200' : 'border-slate-300'}`}>
+                    <header className={`flex items-center gap-3 border-b border-l-4 px-4 py-3 sm:px-5 ${grade ? 'border-b-blue-200 border-l-blue-600 bg-blue-50 text-blue-950' : 'border-b-slate-300 border-l-slate-500 bg-slate-100 text-slate-800'}`}>
+                      <FiLayers aria-hidden="true" className="shrink-0 text-lg" />
+                      <h2 id={`course-grade-${grade ?? 'unassigned'}`} className="text-base font-bold sm:text-lg">
+                        {grade ? `Khối ${grade}` : 'Chưa xác định khối'}
+                      </h2>
+                    </header>
+                    <div className="divide-y divide-gray-200">
+                      {items.map(({ course, level }) => (
+                        <div
+                          key={course._id}
+                          className="cursor-pointer px-4 py-4 transition-colors hover:bg-blue-50/50 focus-within:bg-blue-50/50 sm:px-5"
                           onClick={() => setSearchParams({ course: course._id })}
-                          className="text-blue-600 hover:text-blue-800 p-2 hover:bg-blue-50 rounded-lg transition-colors"
-                          title="Xem chi tiết"
                         >
-                          <FiEye size={18} />
-                        </button>
-                        <button
-                          onClick={() => openCourseAsStudent(course._id)}
-                          className="text-emerald-600 hover:text-emerald-800 p-2 hover:bg-emerald-50 rounded-lg transition-colors"
-                          title="Xem như học sinh"
-                        >
-                          <FiExternalLink size={18} />
-                        </button>
-                        <button
-                          onClick={() => handleEditCourse(course)}
-                          className="text-green-600 hover:text-green-800 p-2 hover:bg-green-50 rounded-lg transition-colors"
-                          title="Sửa khóa học"
-                        >
-                          <FiEdit2 size={18} />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteCourse(course._id)}
-                          className="text-red-500 hover:text-red-700 p-2 hover:bg-red-50 rounded-lg transition-colors"
-                          title="Xóa khóa học"
-                        >
-                          <FiTrash2 size={18} />
-                        </button>
-                      </div>
+                          <div className="flex flex-col sm:flex-row justify-between items-start gap-3">
+                            <div className="flex-1 min-w-0">
+                              <h3 className="text-base font-bold text-gray-900 break-words">{course.title}</h3>
+                              <p className="text-gray-600 text-sm mt-1 line-clamp-2">{course.description}</p>
+                              <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-gray-500">
+                                {level?.name && (
+                                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full font-medium ${level.bgColor} ${level.textColor}`}>{level.name}</span>
+                                )}
+                                <span>⏱️ {course.duration || '—'}</span>
+                                <span>{course.isPublished ? '✅ Đã công khai' : '🔒 Nháp'}</span>
+                              </div>
+                            </div>
+                            <div className="flex gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+                              <button
+                                onClick={() => setSearchParams({ course: course._id })}
+                                className="text-blue-600 hover:text-blue-800 p-2 hover:bg-blue-50 rounded-lg transition-colors"
+                                title="Xem chi tiết"
+                              >
+                                <FiEye size={18} />
+                              </button>
+                              <button
+                                onClick={() => openCourseAsStudent(course._id)}
+                                className="text-emerald-600 hover:text-emerald-800 p-2 hover:bg-emerald-50 rounded-lg transition-colors"
+                                title="Xem như học sinh"
+                              >
+                                <FiExternalLink size={18} />
+                              </button>
+                              <button
+                                onClick={() => handleEditCourse(course)}
+                                className="text-green-600 hover:text-green-800 p-2 hover:bg-green-50 rounded-lg transition-colors"
+                                title="Sửa khóa học"
+                              >
+                                <FiEdit2 size={18} />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteCourse(course._id)}
+                                className="text-red-500 hover:text-red-700 p-2 hover:bg-red-50 rounded-lg transition-colors"
+                                title="Xóa khóa học"
+                              >
+                                <FiTrash2 size={18} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  </div>
+                  </section>
                 ))}
                 {courses.length > COURSES_PER_PAGE && (
                   <div className="flex items-center justify-between rounded-lg bg-white px-4 py-3 shadow-sm">

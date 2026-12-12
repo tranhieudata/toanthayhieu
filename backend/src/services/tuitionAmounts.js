@@ -16,11 +16,11 @@ function tuitionBaseSessions({ month, year, totalSessions, holidaySessions = 0, 
   if (!joinedOn || joinedOn.slice(0, 7) < period) return null;
   if (joinedOn.slice(0, 7) > period) return 0;
 
-  const holidaySet = new Set(holidayDates);
-  const scheduledFromJoin = scheduledDates.filter(date => date >= joinedOn && !holidaySet.has(date)).length;
-  const undatedHolidays = Math.max(0, holidaySessions - holidaySet.size);
+  const scheduledFromJoin = scheduledDates.filter(date => date >= joinedOn).length;
+  const datedHolidaysFromJoin = holidayDates.filter(date => date >= joinedOn).length;
+  const undatedHolidays = Math.max(0, holidaySessions - holidayDates.length);
   const effectiveSessions = Math.max(0, totalSessions - holidaySessions);
-  return Math.min(effectiveSessions, Math.max(0, scheduledFromJoin - undatedHolidays));
+  return Math.min(effectiveSessions, Math.max(0, scheduledFromJoin - datedHolidaysFromJoin - undatedHolidays));
 }
 
 function calculateTuition(record, adjustment) {
@@ -48,5 +48,5 @@ function isValidTuitionDiscount(discount) {
   );
 }
 
-module.exports = { calculateTuition, isValidTuitionDiscount, invalidDiscountMessage, scheduledTuitionDates, tuitionBaseSessions };
+module.exports = { billingMonthKey, calculateTuition, isValidTuitionDiscount, invalidDiscountMessage, scheduledTuitionDates, tuitionBaseSessions };
 

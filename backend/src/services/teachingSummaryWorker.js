@@ -34,12 +34,11 @@ function matchingPlan(entry, session) {
 }
 
 async function createDueTeachingSummaries(now = new Date()) {
-  if (!process.env.GEMINI_API_KEY) return;
   const retryAt = new Date(now.getTime() + 15 * 60000);
   for (let i = 0; i < 5; i++) {
     const session = await TeachingSession.findOneAndUpdate(
       dueSummaryFilter(now), { $set: { summaryRetryAt: retryAt } },
-      { sort: { date: 1, endTime: 1 }, timestamps: false }
+      { sort: { date: -1, endTime: 1 }, timestamps: false }
     ).lean();
     if (!session) break;
 
@@ -58,6 +57,7 @@ async function createDueTeachingSummaries(now = new Date()) {
       const { summary } = await writeTeachingSummary({
         lesson, cls, date: session.date, planningTopic: plan.topic, planningNote: plan.note,
         homeworkLinks: parentHomeworkLinks(homeworks, process.env.CLIENT_URL),
+        allowFallback: true,
       });
       const latestPlan = await findWeeklyPlanEntry(session.class, session.date, session.startTime);
       if (!matchingPlan(latestPlan, session) || latestPlan.topic !== plan.topic || latestPlan.note !== plan.note) continue;
