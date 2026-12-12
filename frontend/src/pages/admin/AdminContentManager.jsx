@@ -25,7 +25,6 @@ export default function AdminContentManager() {
   const selectedCourse = courses.find(course => course._id === selectedCourseId);
   const [courseExams, setCourseExams] = useState({ courseId: null, items: [], loading: false, error: false });
   const [examPickerCourse, setExamPickerCourse] = useState(null);
-  const [openedCourseExamId, setOpenedCourseExamId] = useState(null);
   const [movingCourseExam, setMovingCourseExam] = useState(false);
   const exams = courseExams.courseId === selectedCourseId ? courseExams.items : [];
   const [lessons, setLessons] = useState([]);
@@ -145,7 +144,6 @@ export default function AdminContentManager() {
     setSearchLesson('');
     setLessonPage(1);
     setAutoLessonTopic('');
-    setOpenedCourseExamId(null);
     if (!selectedCourseId) return;
 
     const controller = new AbortController();
@@ -173,9 +171,8 @@ export default function AdminContentManager() {
     });
   };
 
-  const handleExamRemoved = examId => {
-    setOpenedCourseExamId(current => current === examId ? null : current);
-    setCourseExams(current => current.courseId === selectedCourseId
+  const handleExamRemoved = (examId, permanently) => {
+    setCourseExams(current => permanently || current.courseId === selectedCourseId
       ? { ...current, items: current.items.filter(item => item._id !== examId) }
       : current);
   };
@@ -665,8 +662,8 @@ export default function AdminContentManager() {
           </div>
           {activeTab === 'exams' ? (
             <div className="flex-1 overflow-y-auto p-3 sm:p-4">
-              <AdminCourseExamList courseId={selectedCourseId} exams={exams} loading={courseExams.loading} error={courseExams.error}
-                openedExam={openedCourseExamId} onOpen={setOpenedCourseExamId} onRemoved={handleExamRemoved} onVisibilityChanged={handleExamVisibilityChanged}
+              <AdminCourseExamList key={selectedCourseId} courseId={selectedCourseId} exams={exams} loading={courseExams.loading} error={courseExams.error}
+                onRemoved={handleExamRemoved} onVisibilityChanged={handleExamVisibilityChanged}
                 moving={movingCourseExam} onMove={handleMoveExam} />
             </div>
           ) : <>
