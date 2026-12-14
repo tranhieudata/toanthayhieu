@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import {
   FiArrowLeft, FiSave, FiUser, FiCheckCircle, FiClock,
   FiBarChart2, FiBookOpen, FiRefreshCw, FiAlertCircle,
-  FiUpload, FiImage, FiTrash2, FiEye, FiX, FiDownload,
+  FiUpload, FiImage, FiTrash2, FiEye, FiX,
 } from 'react-icons/fi';
 import ExamGradingReport from '../../components/ExamGradingReport';
 import RichTextEditor from '../../components/RichTextEditor';
@@ -35,8 +35,7 @@ function getClipboardImageFiles(event) {
     .filter(file => file.type.startsWith('image/'));
 }
 
-function ScoreSummary({ exam, students, results, maxScore }) {
-  const [exporting, setExporting] = useState(false);
+function ScoreSummary({ students, results, maxScore }) {
   const rows = students.map(student => {
     const result = results[student._id];
     const graded = result?.status === 'graded';
@@ -48,29 +47,8 @@ function ScoreSummary({ exam, students, results, maxScore }) {
     };
   });
 
-  const exportPdf = async () => {
-    setExporting(true);
-    try {
-      const { createScorePdf } = await import('../../utils/examScorePdf');
-      const filename = ['Bảng điểm', exam.title, exam.class?.name].filter(Boolean)
-        .join(' - ').replace(/[\\/:*?"<>|]/g, '-').slice(0, 120);
-      const pdf = createScorePdf(exam.title, exam.class?.name, rows);
-      await new Promise(resolve => pdf.download(filename + '.pdf', resolve));
-    } catch {
-      toast.error('Không thể xuất PDF. Vui lòng thử lại.');
-    } finally {
-      setExporting(false);
-    }
-  };
-
   return (
     <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
-      <div className="flex justify-end p-3">
-        <button type="button" onClick={exportPdf} disabled={exporting || !rows.length}
-          className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-          <FiDownload /> {exporting ? 'Đang tạo PDF…' : 'Xuất PDF'}
-        </button>
-      </div>
       <table className="w-full text-left text-sm">
         <thead className="bg-blue-50 text-blue-900">
           <tr>
@@ -769,7 +747,6 @@ function ExamGrade({ id, requestedClassId, requestedStudentId }) {
       {/* ── Tab: Tổng hợp điểm và nhận xét ── */}
       {activeTab === 'overview' && (
         <ScoreSummary
-          exam={exam}
           students={students}
           results={results}
           maxScore={maxScore}
