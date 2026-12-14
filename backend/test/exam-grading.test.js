@@ -114,18 +114,22 @@ test('unreadable images do not overwrite an existing result', async (t) => {
 test('practice is generated and saved for the selected class, including legacy results for its roster', async (t) => {
   const exam = {
     _id: 'exam',
-    totalQuestions: 1,
+    content: 'Giải phương trình x + 3 = 7',
+    pdfAttachments: [{ url: '/uploads/exam.pdf' }],
     levels: [{ name: 'Nhận biết', fromQuestion: 1, toQuestion: 1, totalPoints: 10 }],
     classSchedules: [
       { class: { _id: 'a', students: ['a1'] } },
       { class: { _id: 'b', students: ['b1', 'b2'] } },
     ],
   };
-  const { prompts } = mockGrading(t, exam, [{ exercises: [] }]);
+  const { prompts } = mockGrading(t, exam, [{ exercises: [
+    { level: 'Phương trình', codes: ['HS1', 'HS2'], questions: [{ q: 'x + 4 = 7' }] },
+    { level: 'Thử lại', codes: ['HS2'], questions: [{ q: 'Kiểm tra nghiệm x = 3' }] },
+  ] }]);
   const find = t.mock.method(ExamResult, 'find', async () => [
-    { class: 'b', student: 'b1', scores: [{ questionOrder: 1, score: 4 }] },
-    { student: 'b2', scores: [{ questionOrder: 1, score: 6 }] },
-    { student: 'a1', scores: [{ questionOrder: 1, score: 10 }] },
+    { class: 'b', student: 'b1', teacherNote: 'Sai chuyển vế' },
+    { student: 'b2', teacherNote: 'Cần ôn phương trình và thử lại' },
+    { student: 'a1', teacherNote: 'Khác lớp' },
   ]);
   const savePractice = t.mock.method(Exam, 'updateOne', async () => {});
   const missingClass = response();
@@ -138,10 +142,37 @@ test('practice is generated and saved for the selected class, including legacy r
   assert.equal(res.statusCode, 200);
   assert.deepEqual(find.mock.calls[0].arguments[0].$or, [{ class: 'b' }, { class: null }]);
   assert.equal(res.data.sharedPractice.stats.totalGraded, 2);
-  assert.equal(res.data.sharedPractice.stats.levelStats[0].avg, 5);
-  assert.match(prompts[0], /Số học sinh đã chấm điểm: 2/);
+  assert.match(prompts[0][0], /Giải phương trình/);
+  assert.match(prompts[0][0], /Sai chuyển vế/);
+  assert.doesNotMatch(prompts[0][0], /Khác lớp|b1|b2/);
+  assert.equal(prompts[0][1].inlineData.mimeType, 'application/pdf');
+  const { practiceForStudent } = require('../src/services/examPractice');
+  const raw = JSON.stringify(res.data.sharedPractice);
+  assert.deepEqual(res.data.sharedPractice.exercises[0].studentIds, ['b1', 'b2']);
+  assert.doesNotMatch(practiceForStudent(raw, 'b1'), /studentIds|Thử lại/);
+  assert.equal(JSON.parse(practiceForStudent(raw, 'b2')).exercises.length, 2);
+  assert.equal(practiceForStudent(raw, 'a1'), '');
   assert.deepEqual(savePractice.mock.calls[0].arguments, [
     { _id: 'exam' },
     { $set: { 'classPractices.b': JSON.stringify(res.data.sharedPractice) } },
   ]);
+});
+
+test('practice requires saved notes and rejects unknown student codes without overwriting', async t => {
+  const exam = { classSchedules: [], content: 'x + 1 = 2' };
+  const { prompts } = mockGrading(t, exam, [{ exercises: [
+    { level: 'Phương trình', codes: ['HS99'], questions: [{ q: 'x + 2 = 3' }] },
+  ] }]);
+  const row = { student: 'b1', teacherNote: '  ', autoFeedback: 'Sai' };
+  t.mock.method(ExamResult, 'find', async () => [row]);
+  const save = t.mock.method(Exam, 'updateOne', async () => {});
+  const missing = response();
+  await generateSharedPractice(request, missing);
+  assert.equal(missing.statusCode, 400);
+  assert.equal(prompts.length, 0);
+  row.teacherNote = 'Sai chuyển vế';
+  const invalid = response();
+  await generateSharedPractice(request, invalid);
+  assert.match(invalid.data.message, /mã học sinh/);
+  assert.equal(save.mock.callCount(), 0);
 });

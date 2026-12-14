@@ -1,6 +1,36 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { examGradeLabel, examGradeNumber, examClassNames, filterAndSortExams } from '../src/utils/examList.js';
+import { examGradeLabel, examGradeNumber, examClassNames, filterAndSortExams, groupExamsByGrade, gradePage } from '../src/utils/examList.js';
+
+test('each grade keeps its own page when another grade changes', () => {
+  const six = { label: 'Khối 6', exams: [1, 2, 3] };
+  const seven = { label: 'Khối 7', exams: [4, 5, 6, 7, 8] };
+  const pages = { 'Khối 6': 2 };
+  assert.deepEqual(gradePage(six, pages, 2).exams, [3]);
+  assert.deepEqual(gradePage(seven, pages, 2).exams, [4, 5]);
+  pages['Khối 7'] = 3;
+  assert.deepEqual(gradePage(seven, pages, 2).exams, [8]);
+  assert.deepEqual(gradePage(six, pages, 2).exams, [3]);
+  six.exams.pop();
+  assert.equal(gradePage(six, pages, 2).page, 1);
+});
+
+test('saved exam opens its page until the user chooses another page', () => {
+  const group = { label: 'Khối 9', exams: [{ _id: 'a' }, { _id: 'b' }] };
+  assert.equal(gradePage(group, {}, 1, 'b').page, 2);
+  assert.equal(gradePage(group, { 'Khối 9': 1 }, 1, 'b').page, 1);
+});
+
+test('grade groups keep sorted papers together and put unclassified papers last', () => {
+  const groups = groupExamsByGrade([
+    { title: 'Đề lớp 7' },
+    { title: 'A', level: { grade: 10 } },
+    { title: 'B', level: { name: 'Lớp 6' } },
+    { title: 'C', examPackage: { meta: { grade: '6' } } },
+  ]);
+  assert.deepEqual(groups.map(g => g.label), ['Khối 6', 'Khối 10', 'Chưa phân khối']);
+  assert.deepEqual(groups[0].exams.map(e => e.title), ['B', 'C']);
+});
 
 const exams = [
   { _id: 'both', title: 'Đề ôn tập', createdAt: '2026-11-01', updatedAt: '2026-11-14', classSchedules: [{ class: { _id: 'a', name: '6A' } }], homeworkClasses: [{ _id: 'a', name: '6A' }, { _id: 'b', name: '6B' }] },

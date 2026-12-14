@@ -1,3 +1,4 @@
+const { practiceForStudent, practiceSections, practicePrompt } = require('../services/examPractice');
 const Exam = require('../models/Exam');
 const ExamResult = require('../models/ExamResult');
 const Homework = require('../models/Homework');
@@ -221,11 +222,6 @@ Viết bằng tiếng Việt, lời lẽ thân thiện, phù hợp với học s
     // Fallback to simple feedback
     return generateAutoFeedback(exam, scores);
   }
-}
-
-// Hàm dùng chung: gọi Gemini với fallback pro -> flash -> flash-lite
-async function callGemini(prompt) {
-  return generateGeminiContent(prompt);
 }
 
 // Chuẩn hoá JSON từ response Gemini (bỏ markdown fences, tìm {...})
@@ -487,7 +483,7 @@ const getExams = async (req, res) => {
       .populate('course', 'title')
       .populate('lesson', 'title criteria course')
       .populate('classSchedules.class', 'name')
-      .populate('level', 'name bgColor textColor')
+      .populate('level', 'name grade bgColor textColor')
       .populate('createdBy', 'name')
       .sort({ createdAt: -1 });
     const homeworks = await Homework.find({ sourceExam: { $in: exams.map(exam => exam._id) } })
@@ -896,7 +892,7 @@ const getStudentExams = async (req, res) => {
       .sort({ createdAt: -1 });
     const exams = await query.select(courseId
       ? 'title lesson totalQuestions levels note classSchedules'
-      : '-content -solutionContent -solutionImages -examPackage -classPractices');
+      : '-content -solutionContent -solutionImages -examPackage -classPractices -sharedPractice');
 
     const examIds = exams.map(e => e._id);
     const results = await ExamResult.find({ exam: { $in: examIds }, student: req.user._id })
@@ -980,7 +976,10 @@ const getStudentExamDetail = async (req, res) => {
       ...examData,
       examPackage: examQuestions(exam).examPackage,
       class: mySchedule?.class || null,
-      sharedPractice: classPractices?.get(practiceClassId) || (assignedClassIds.size <= 1 ? sharedPractice : ''),
+      sharedPractice: practiceForStudent(
+        classPractices?.get(practiceClassId) || (assignedClassIds.size <= 1 ? sharedPractice : ''),
+        req.user._id
+      ),
       startDate: mySchedule?.startDate || null,
       endDate: mySchedule?.endDate || null,
       myResult: result ? result.toObject() : null,
@@ -1013,68 +1012,43 @@ const generateSharedPractice = async (req, res) => {
     if (results.length === 0)
       return res.status(400).json({ message: 'Chưa có học sinh nào được chấm điểm' });
 
-    // Tính điểm trung bình mỗi mức độ
-    const levelStats = exam.levels.map(level => {
-      const earnedList = results.flatMap(r => {
-        const reportLevel = r.gradingReport?.levels?.find(item => item.label === level.name);
-        if (reportLevel) return [reportLevel.score];
-        if (!r.scores?.length) return [];
-        const ls = (r.scores || []).filter(
-          s => s.questionOrder >= level.fromQuestion && s.questionOrder <= level.toQuestion
-        );
-        return [ls.reduce((sum, s) => sum + (s.score || 0), 0)];
-      });
-      if (!earnedList.length) return null;
-      const avg = earnedList.reduce((a, b) => a + b, 0) / earnedList.length;
-      const pct = level.totalPoints > 0 ? avg / level.totalPoints : 1;
-      return { name: level.name, avg: +avg.toFixed(2), max: level.totalPoints, pct: +pct.toFixed(3) };
-    }).filter(Boolean);
+    const students = new Map();
+    const notes = [];
+    for (const result of results) {
+      const note = result.teacherNote?.trim();
+      if (!note || !result.student) continue;
+      const code = 'HS' + (students.size + 1);
+      students.set(code, String(result.student));
+      notes.push({ code, note });
+    }
+    if (!notes.length) return res.status(400).json({ message: 'Hãy lưu nhận xét của thầy cho ít nhất một học sinh.' });
 
-    if (!levelStats.length) return res.status(400).json({ message: 'Phiếu chấm chưa có dữ liệu theo mức độ để tạo đề ôn tập. Không thể suy ra mức độ từ tổng điểm.' });
-
-    // Tính điểm trung bình mỗi câu
-    const questionStats = [];
-    for (let q = 1; q <= exam.totalQuestions; q++) {
-      const qScores = results.filter(r => r.scores?.length).map(r => {
-        const s = (r.scores || []).find(sc => sc.questionOrder === q);
-        return s ? s.score : 0;
-      });
-      if (!qScores.length) continue;
-      const avg = qScores.reduce((a, b) => a + b, 0) / qScores.length;
-      questionStats.push({ q, avg: +avg.toFixed(2) });
+    const questions = examQuestions(exam).examPackage?.questions;
+    const content = exam.content || '';
+    const embedded = Array.from(content.matchAll(/<img[^>]+src=["']([^"']+)["']/gi), match => match[1]);
+    const files = await buildImageParts([...(exam.pdfAttachments || []), ...embedded]);
+    if (!files.length && !content.replace(/<[^>]*>|&nbsp;/gi, '').trim()
+        && !questions?.multipleChoice.length && !questions?.essay.length) {
+      return res.status(400).json({ message: 'Hãy bổ sung nội dung hoặc tệp đề bài trước khi tạo đề ôn tập.' });
     }
 
-    // Chỉ tạo câu ôn luyện cho các mức độ chưa đạt 100% trung bình
-    const weakLevels = levelStats.filter(l => l.pct < 1.0);
-    if (weakLevels.length === 0)
-      return res.status(400).json({ message: 'Tất cả mức độ đều đạt điểm tối đa trung bình, không cần đề ôn tập' });
-
-    const lessonTitle = exam.lesson?.title || exam.title;
-    const prompt = `Bạn là giáo viên Toán. Hãy tạo bộ bài tập ôn luyện chung cho lớp dựa trên thống kê bài kiểm tra.
-
-Bài kiểm tra: "${exam.title}" (chủ đề: ${lessonTitle})
-Số học sinh đã chấm điểm: ${results.length}
-
-Các mức độ cần ôn luyện (điểm trung bình chưa đạt tối đa):
-${weakLevels.map(l => `- ${l.name}: TB ${l.avg}/${l.max} điểm (${(l.pct * 100).toFixed(0)}%)`).join('\n')}
-
-Với mỗi mức độ, tạo đúng 3 câu hỏi tương tự bài kiểm tra, kèm gợi ý ngắn định hướng (không cho đáp án).
-
-Trả về JSON hợp lệ (không có markdown), đúng format:
-{"exercises":[{"level":"tên mức độ","questions":[{"q":"câu hỏi","hint":"gợi ý ngắn"}]}]}
-
-Yêu cầu:
-- Câu hỏi sát chủ đề: ${lessonTitle}, độ khó tương đương từng mức độ
-- Viết bằng tiếng Việt, phù hợp học sinh`;
-
-    const rawText = await callGemini(prompt);
-    const text = extractJSON(rawText);
-    const parsed = JSON.parse(text);
-    if (!parsed.exercises || !Array.isArray(parsed.exercises))
-      return res.status(500).json({ message: 'AI không trả về đúng định dạng' });
-
-    parsed.generatedAt = new Date().toISOString();
-    parsed.stats = { totalGraded: results.length, levelStats, questionStats };
+    const prompt = practicePrompt({ title: exam.title, content, questions }, notes);
+    const raw = await generateGeminiContent([prompt, ...files]);
+    let data;
+    try {
+      data = JSON.parse(extractJSON(raw));
+    } catch {
+      return res.status(502).json({ message: 'Gemini trả về đề không đúng định dạng. Vui lòng tạo lại.' });
+    }
+    if (Array.isArray(data?.exercises) && !data.exercises.length) {
+      return res.status(422).json({ message: 'Chưa xác định được phần cần ôn. Hãy ghi rõ câu hoặc dạng bài cần luyện trong nhận xét.' });
+    }
+    const parsed = {
+      source: 'teacherNote',
+      generatedAt: new Date().toISOString(),
+      stats: { totalGraded: results.length, totalNotes: notes.length },
+      exercises: practiceSections(data, students),
+    };
 
     const practicePath = classId ? `classPractices.${classId}` : 'sharedPractice';
     await Exam.updateOne({ _id: exam._id }, { $set: { [practicePath]: JSON.stringify(parsed) } });

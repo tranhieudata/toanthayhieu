@@ -1,3 +1,4 @@
+import ReviewText from '../../components/ReviewText';
 import { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api, { getUploadUrl } from '../../api/axios';
@@ -5,7 +6,7 @@ import toast from 'react-hot-toast';
 import {
   FiArrowLeft, FiSave, FiUser, FiCheckCircle, FiClock,
   FiBarChart2, FiBookOpen, FiRefreshCw, FiAlertCircle,
-  FiUpload, FiImage, FiTrash2, FiEye, FiX,
+  FiUpload, FiImage, FiTrash2, FiEye, FiX, FiDownload,
 } from 'react-icons/fi';
 import ExamGradingReport from '../../components/ExamGradingReport';
 import RichTextEditor from '../../components/RichTextEditor';
@@ -34,83 +35,71 @@ function getClipboardImageFiles(event) {
     .filter(file => file.type.startsWith('image/'));
 }
 
-/* ─── Tab: Tổng quan ─────────────────────────────────────────────────────── */
-function OverviewTab({ students, results, maxScore }) {
-  const gradedResults = useMemo(
-    () => Object.values(results).filter(r => r.status === 'graded'),
-    [results]
-  );
+function ScoreSummary({ exam, students, results, maxScore }) {
+  const [exporting, setExporting] = useState(false);
+  const rows = students.map(student => {
+    const result = results[student._id];
+    const graded = result?.status === 'graded';
+    return {
+      id: student._id,
+      name: student.name,
+      score: graded ? result.totalScore + '/' + (result.maxScore || maxScore) : 'Chưa chấm',
+      note: result?.teacherNote?.trim() || (graded ? 'Chưa có nhận xét' : '—'),
+    };
+  });
 
-  const scores10 = useMemo(
-    () => gradedResults.map(r => (r.maxScore || maxScore) > 0 ? (r.totalScore / (r.maxScore || maxScore)) * 10 : 0),
-    [gradedResults, maxScore]
-  );
-  const avgScore10 = scores10.length > 0 ? scores10.reduce((a, b) => a + b, 0) / scores10.length : 0;
-  const minScore = scores10.length > 0 ? Math.min(...scores10) : 0;
-  const maxScoreVal = scores10.length > 0 ? Math.max(...scores10) : 0;
-
-  const buckets = [
-    { label: 'Kém (<4)', min: 0, max: 4, color: 'bg-red-400' },
-    { label: 'Yếu (4–5)', min: 4, max: 5, color: 'bg-orange-400' },
-    { label: 'TB (5–7)', min: 5, max: 7, color: 'bg-yellow-400' },
-    { label: 'Khá (7–8)', min: 7, max: 8, color: 'bg-blue-400' },
-    { label: 'Giỏi (8–9)', min: 8, max: 9, color: 'bg-green-400' },
-    { label: 'Xuất sắc (≥9)', min: 9, max: 10.1, color: 'bg-purple-400' },
-  ].map(b => ({ ...b, count: scores10.filter(s => s >= b.min && s < b.max).length }));
-
-  if (gradedResults.length === 0) {
-    return (
-      <div className="bg-white rounded-xl shadow-sm p-12 text-center text-gray-400">
-        <FiBarChart2 className="mx-auto text-4xl mb-3 text-gray-300" />
-        <p>Chưa có học sinh nào được chấm điểm</p>
-      </div>
-    );
-  }
+  const exportPdf = async () => {
+    setExporting(true);
+    try {
+      const { createScorePdf } = await import('../../utils/examScorePdf');
+      const filename = ['Bảng điểm', exam.title, exam.class?.name].filter(Boolean)
+        .join(' - ').replace(/[\\/:*?"<>|]/g, '-').slice(0, 120);
+      const pdf = createScorePdf(exam.title, exam.class?.name, rows);
+      await new Promise(resolve => pdf.download(filename + '.pdf', resolve));
+    } catch {
+      toast.error('Không thể xuất PDF. Vui lòng thử lại.');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {[
-          { label: 'Tổng học sinh', value: students.length, sub: `${gradedResults.length} đã chấm`, color: 'text-blue-700' },
-          { label: 'Điểm TB (/10)', value: avgScore10.toFixed(2), sub: `${((avgScore10 / 10) * 100).toFixed(0)}%`, color: avgScore10 >= 8 ? 'text-green-600' : avgScore10 >= 5 ? 'text-yellow-600' : 'text-red-500' },
-          { label: 'Điểm thấp nhất', value: minScore.toFixed(2), sub: '/10', color: minScore >= 5 ? 'text-gray-700' : 'text-red-500' },
-          { label: 'Điểm cao nhất', value: maxScoreVal.toFixed(2), sub: '/10', color: maxScoreVal >= 8 ? 'text-green-600' : 'text-gray-700' },
-        ].map(card => (
-          <div key={card.label} className="bg-white rounded-xl shadow-sm p-4 text-center">
-            <p className="text-xs text-gray-500 mb-1">{card.label}</p>
-            <p className={`text-2xl font-bold ${card.color}`}>{card.value}</p>
-            <p className="text-xs text-gray-400 mt-0.5">{card.sub}</p>
-          </div>
-        ))}
+    <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
+      <div className="flex justify-end p-3">
+        <button type="button" onClick={exportPdf} disabled={exporting || !rows.length}
+          className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+          <FiDownload /> {exporting ? 'Đang tạo PDF…' : 'Xuất PDF'}
+        </button>
       </div>
-
-      {/* Score distribution */}
-      <div className="bg-white rounded-xl shadow-sm p-5">
-        <h3 className="font-semibold text-gray-800 mb-4">Phân bố điểm số</h3>
-        <div className="space-y-2.5">
-          {buckets.map(b => (
-            <div key={b.label} className="flex items-center gap-3">
-              <span className="text-xs text-gray-500 w-28 shrink-0">{b.label}</span>
-              <div className="flex-1 bg-gray-100 rounded-full h-5 overflow-hidden">
-                <div
-                  className={`h-5 rounded-full transition-all ${b.color}`}
-                  style={{ width: gradedResults.length > 0 ? `${(b.count / gradedResults.length) * 100}%` : '0%' }}
-                />
-              </div>
-              <span className="text-xs font-semibold text-gray-700 w-8 text-right">{b.count}</span>
-            </div>
+      <table className="w-full text-left text-sm">
+        <thead className="bg-blue-50 text-blue-900">
+          <tr>
+            <th className="p-4">Học sinh</th>
+            <th className="p-4 whitespace-nowrap" aria-sort="descending">Điểm ↓</th>
+            <th className="p-4">Nhận xét của thầy</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100">
+          {rows.map(row => (
+              <tr key={row.id} className="align-top hover:bg-gray-50">
+                <th scope="row" className="p-4 font-medium text-gray-900">{row.name}</th>
+                <td className="p-4 whitespace-nowrap font-semibold text-blue-700">
+                  {row.score}
+                </td>
+                <td className="min-w-48 p-4 whitespace-pre-wrap break-words text-gray-700">
+                  <ReviewText>{row.note}</ReviewText>
+                </td>
+              </tr>
           ))}
-        </div>
-      </div>
-
-
+        </tbody>
+      </table>
+      {!students.length && <p className="p-6 text-center text-gray-500">Chưa có học sinh</p>}
     </div>
   );
 }
 
 /* ─── Tab: Đề ôn tập ────────────────────────────────────────────────────── */
-function PracticeTab({ exam, classId, results, onPracticeGenerated }) {
+function PracticeTab({ students, exam, classId, results, onPracticeGenerated }) {
   const [openHints, setOpenHints] = useState({});
 
   const practiceData = useMemo(() => {
@@ -118,8 +107,8 @@ function PracticeTab({ exam, classId, results, onPracticeGenerated }) {
     try { return JSON.parse(exam.sharedPractice); } catch { return null; }
   }, [exam]);
 
-  const gradedCount = useMemo(
-    () => Object.values(results).filter(r => r.status === 'graded').length,
+  const noteCount = useMemo(
+    () => Object.values(results).filter(r => r.status === 'graded' && r.teacherNote?.trim()).length,
     [results]
   );
 
@@ -128,6 +117,7 @@ function PracticeTab({ exam, classId, results, onPracticeGenerated }) {
     setGenerating(true);
     try {
       const { data } = await api.post(`/exams/${exam._id}/generate-practice`, { classId });
+      setOpenHints({});
       onPracticeGenerated(data.sharedPractice);
       toast.success('Đã tạo đề ôn tập thành công!');
     } catch (err) {
@@ -150,7 +140,7 @@ function PracticeTab({ exam, classId, results, onPracticeGenerated }) {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h3 className="font-semibold text-gray-800 flex items-center gap-2">
-              <FiBookOpen className="text-emerald-600" /> Đề ôn tập dùng chung
+              <FiBookOpen className="text-emerald-600" /> Đề ôn tập theo nhận xét
             </h3>
             {practiceData?.generatedAt ? (
               <p className="text-xs text-gray-500 mt-1">
@@ -162,14 +152,14 @@ function PracticeTab({ exam, classId, results, onPracticeGenerated }) {
             )}
           </div>
           <div className="flex items-center gap-3">
-            {gradedCount === 0 && (
+            {noteCount === 0 && (
               <span className="text-xs text-orange-600 flex items-center gap-1">
-                <FiAlertCircle size={13} /> Cần chấm điểm ít nhất 1 học sinh
+                <FiAlertCircle size={13} /> Cần lưu ít nhất một nhận xét
               </span>
             )}
             <button
               onClick={handleGenerate}
-              disabled={generating || gradedCount === 0}
+              disabled={generating || noteCount === 0}
               className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50"
             >
               <FiRefreshCw size={14} className={generating ? 'animate-spin' : ''} />
@@ -178,9 +168,8 @@ function PracticeTab({ exam, classId, results, onPracticeGenerated }) {
           </div>
         </div>
         <p className="text-xs text-gray-400 mt-3 bg-gray-50 rounded-lg p-3">
-          💡 Hệ thống phân tích điểm số toàn lớp, xác định các mức độ có điểm trung bình chưa đạt tối đa, rồi dùng
-          Gemini AI tạo câu hỏi ôn luyện cho mỗi mức độ đó. Mỗi học sinh chỉ thấy phần ôn tập tương ứng với
-          mức độ <em>mình</em> chưa đạt điểm tối đa.
+          Gemini đối chiếu đề gốc với {noteCount} nhận xét đã lưu để tạo bài theo từng dạng cần ôn.
+          Mỗi học sinh chỉ thấy các phần của mình. Khi sửa nhận xét, hãy tạo lại đề để cập nhật.
         </p>
       </div>
 
@@ -189,7 +178,16 @@ function PracticeTab({ exam, classId, results, onPracticeGenerated }) {
           {practiceData.exercises.map((section, si) => (
             <div key={si} className="bg-white rounded-xl shadow-sm overflow-hidden">
               <div className="bg-emerald-50 border-b border-emerald-100 px-5 py-3 flex items-center justify-between">
-                <span className="font-semibold text-emerald-900 text-sm">{section.level}</span>
+                <div>
+                  <h4 className="font-semibold text-emerald-900 text-sm">Phần {si + 1}. <ReviewText>{section.level}</ReviewText></h4>
+                  {section.studentIds?.length > 0 && (
+                    <p className="mt-1 text-sm text-emerald-800">
+                      <strong>Cần ôn tập</strong> · {section.studentIds.map(id =>
+                        students.find(student => student._id === id)?.name || 'Học sinh đã rời lớp'
+                      ).join(', ')}
+                    </p>
+                  )}
+                </div>
                 {practiceData.stats?.levelStats && (() => {
                   const ls = practiceData.stats.levelStats.find(l => l.name === section.level);
                   return ls ? (
@@ -205,7 +203,7 @@ function PracticeTab({ exam, classId, results, onPracticeGenerated }) {
                   return (
                     <div key={qi} className="border border-gray-100 rounded-lg p-3.5">
                       <p className="text-sm text-gray-800">
-                        <span className="text-gray-400 mr-1.5 font-medium">Câu {qi + 1}.</span>{q.q}
+                        <span className="text-gray-400 mr-1.5 font-medium">Câu {qi + 1}.</span><ReviewText>{q.q}</ReviewText>
                       </p>
                       {q.hint && (
                         <div className="mt-2">
@@ -217,7 +215,7 @@ function PracticeTab({ exam, classId, results, onPracticeGenerated }) {
                           </button>
                           {openHints[key] && (
                             <p className="mt-1.5 text-xs text-emerald-700 bg-emerald-50 rounded px-2 py-1.5 italic">
-                              💡 {q.hint}
+                              💡 <ReviewText>{q.hint}</ReviewText>
                             </p>
                           )}
                         </div>
@@ -234,7 +232,7 @@ function PracticeTab({ exam, classId, results, onPracticeGenerated }) {
       {!practiceData && !generating && (
         <div className="bg-white rounded-xl shadow-sm p-12 text-center text-gray-400">
           <FiBookOpen className="mx-auto text-4xl mb-3 text-gray-300" />
-          <p>Nhấn "Tạo đề ôn tập" để sinh bài tập dựa trên kết quả toàn lớp</p>
+          <p>Nhấn "Tạo đề ôn tập" để sinh bài tập theo nhận xét của thầy</p>
         </div>
       )}
     </div>
@@ -264,7 +262,7 @@ function ExamGrade({ id, requestedClassId, requestedStudentId }) {
   const [activeTab, setActiveTab] = useState('grade');
   const [exam, setExam] = useState(null);
   const [classrooms, setClassrooms] = useState([]);
-  const [students, setStudents] = useState([]);
+  const [rosterStudents, setStudents] = useState([]);
   const [results, setResults] = useState({});
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [manualScore, setManualScore] = useState('');
@@ -358,6 +356,13 @@ function ExamGrade({ id, requestedClassId, requestedStudentId }) {
   const maxScore = Number(exam?.examPackage?.totals?.totalPoints)
     || [...(exam?.examPackage?.questions?.multipleChoice || []), ...(exam?.examPackage?.questions?.essay || [])].reduce((sum, q) => sum + (Number(q.points) || 0), 0)
     || (exam?.levels || []).reduce((sum, level) => sum + (Number(level.totalPoints) || 0), 0) || 10;
+  const students = useMemo(() => {
+    const score = student => {
+      const result = results[student._id];
+      return result?.status === 'graded' ? Number(result.totalScore) : -1;
+    };
+    return [...rosterStudents].sort((a, b) => score(b) - score(a));
+  }, [rosterStudents, results]);
   const totalScore = Number(manualScore) || 0;
 
   const handleSave = async () => {
@@ -499,7 +504,7 @@ function ExamGrade({ id, requestedClassId, requestedStudentId }) {
 
   const TABS = [
     { key: 'grade', label: 'Chấm điểm', icon: FiUser },
-    { key: 'overview', label: 'Tổng quan', icon: FiBarChart2 },
+    { key: 'overview', label: 'Tổng hợp điểm và nhận xét', icon: FiBarChart2 },
     { key: 'practice', label: 'Đề ôn tập', icon: FiBookOpen },
   ];
 
@@ -536,7 +541,7 @@ function ExamGrade({ id, requestedClassId, requestedStudentId }) {
       )}
 
       {/* Tab navigation */}
-      <div className="flex gap-1 bg-white rounded-xl shadow-sm p-1.5 w-fit">
+      <div className="flex flex-wrap gap-1 bg-white rounded-xl shadow-sm p-1.5 w-fit">
         {TABS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
@@ -602,7 +607,7 @@ function ExamGrade({ id, requestedClassId, requestedStudentId }) {
                     </div>
                     {res ? (
                       <span className={`shrink-0 text-xs font-bold ${isSelected ? 'text-white' : 'text-green-600'}`}>
-                        {res.totalScore}/{maxScore}
+                        {res.totalScore}/{res.maxScore || maxScore}
                       </span>
                     ) : (
                       <FiClock size={12} className={`shrink-0 ${isSelected ? 'text-white/70' : 'text-gray-400'}`} />
@@ -761,9 +766,9 @@ function ExamGrade({ id, requestedClassId, requestedStudentId }) {
       </div>
       )}
 
-      {/* ── Tab: Tổng quan ── */}
+      {/* ── Tab: Tổng hợp điểm và nhận xét ── */}
       {activeTab === 'overview' && (
-        <OverviewTab
+        <ScoreSummary
           exam={exam}
           students={students}
           results={results}
@@ -774,6 +779,7 @@ function ExamGrade({ id, requestedClassId, requestedStudentId }) {
       {/* ── Tab: Đề ôn tập ── */}
       {activeTab === 'practice' && (
         <PracticeTab
+          students={students}
           exam={exam}
           classId={exam.class?._id}
           results={results}

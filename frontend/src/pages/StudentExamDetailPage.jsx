@@ -1,3 +1,4 @@
+import ReviewText from '../components/ReviewText';
 import { useEffect, useState, useMemo } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -141,7 +142,9 @@ function SharedPracticeSection({ exam, result }) {
     if (earned < level.totalPoints) weakLevelNames.add(level.name);
   });
 
-  const relevantExercises = practiceData.exercises.filter(e => weakLevelNames.has(e.level));
+  const relevantExercises = practiceData.source === 'teacherNote'
+    ? practiceData.exercises
+    : practiceData.exercises.filter(e => weakLevelNames.has(e.level));
   if (relevantExercises.length === 0) return null;
 
   const toggleHint = (key) => setOpenHints(prev => ({ ...prev, [key]: !prev[key] }));
@@ -162,14 +165,14 @@ function SharedPracticeSection({ exam, result }) {
         <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-medium">AI tạo</span>
       </div>
       <p className="text-xs text-emerald-700 bg-emerald-100 rounded-lg px-3 py-2">
-        Hệ thống AI phân tích kết quả và tạo các câu hỏi tương tự ở những phần em chưa đạt điểm tối đa. Hãy luyện tập để cải thiện!
+        Em hãy luyện từng dạng bài dưới đây và mở gợi ý khi cần.
       </p>
       {relevantExercises.map((section, si) => {
         const colors = levelColor(section.level);
         return (
           <div key={si} className={`rounded-xl border ${colors.border} ${colors.bg} overflow-hidden`}>
             <div className={`px-4 py-2.5 flex items-center gap-2`}>
-              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${colors.badge}`}>{section.level}</span>
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${colors.badge}`}><ReviewText>{section.level}</ReviewText></span>
             </div>
             <div className="px-4 pb-4 space-y-3">
               {section.questions?.map((q, qi) => {
@@ -178,7 +181,7 @@ function SharedPracticeSection({ exam, result }) {
                 return (
                   <div key={qi} className="bg-white rounded-lg border border-white/80 shadow-sm p-3">
                     <p className="text-sm text-gray-800 font-medium">
-                      <span className="text-gray-400 mr-1.5">Câu {qi + 1}.</span>{q.q}
+                      <span className="text-gray-400 mr-1.5">Câu {qi + 1}.</span><ReviewText>{q.q}</ReviewText>
                     </p>
                     {q.hint && (
                       <div className="mt-2">
@@ -190,7 +193,7 @@ function SharedPracticeSection({ exam, result }) {
                           {hintOpen ? 'Ẩn gợi ý' : 'Xem gợi ý'}
                         </button>
                         {hintOpen && (
-                          <p className="mt-1.5 text-xs text-teal-700 bg-teal-50 rounded px-2 py-1.5 italic">💡 {q.hint}</p>
+                          <p className="mt-1.5 text-xs text-teal-700 bg-teal-50 rounded px-2 py-1.5 italic">💡 <ReviewText>{q.hint}</ReviewText></p>
                         )}
                       </div>
                     )}
