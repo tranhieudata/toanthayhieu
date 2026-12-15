@@ -105,7 +105,7 @@ const updateCourseExam = async (req, res) => {
       if (!result.matchedCount) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
       return res.sendStatus(204);
     }
-    const exam = await Exam.findById(examId).select('title isTemplate classSchedules').populate('classSchedules.class', 'name');
+    const exam = await Exam.findById(examId).select('title lesson isTemplate classSchedules').populate('classSchedules.class', 'name');
     if (!exam) return res.status(404).json({ message: 'Không tìm thấy đề kiểm tra' });
     const appended = await Course.findOneAndUpdate(
       { _id: id, exams: { $ne: examId } },

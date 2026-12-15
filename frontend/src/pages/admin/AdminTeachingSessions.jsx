@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api, { getUploadUrl } from '../../api/axios';
 import TeachingDatePicker from '../../components/TeachingDatePicker';
+import LessonAssignments from '../../components/LessonAssignments';
+import { openExamPrintLink } from '../../utils/examPrint';
 import { classTeachingCalendar, todayKey } from '../../utils/weeklyTeachingPlan';
 import toast from 'react-hot-toast';
 import {
@@ -103,7 +105,7 @@ function TeachingPlanCard({ title, plan, empty }) {
         <>
           <p className="mt-1 text-xs text-gray-500">{formatDate(plan.date)} · {plan.startTime}–{plan.endTime}</p>
           <p className="mt-2 text-sm font-medium text-gray-800">{plan.isHoliday ? 'Nghỉ' : plan.topic || 'Chưa có bài dự kiến'}</p>
-          {!plan.isHoliday && plan.exam && <a href={`/admin/exams/${plan.exam}/edit`} className="mt-1 inline-block text-sm text-blue-700 hover:underline">Mở đề kiểm tra</a>}
+          {!plan.isHoliday && plan.exam && <button type="button" onClick={() => openExamPrintLink(plan.exam._id || plan.exam)} className="mt-1 text-sm text-blue-700 hover:underline">Mở đề kiểm tra</button>}
           {plan.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700">{plan.note}</p>}
         </>
       ) : <p className="mt-2 text-sm text-gray-500">{empty}</p>}
@@ -127,6 +129,7 @@ export default function AdminTeachingSessions() {
   const [planner, setPlanner] = useState(null);
   const [availableSlots, setAvailableSlots] = useState([]);
   const [sessions, setSessions] = useState([]);
+  const [holidays, setHolidays] = useState([]);
   const [currentSession, setCurrentSession] = useState(null);
   const [loadingPlanner, setLoadingPlanner] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -191,13 +194,15 @@ export default function AdminTeachingSessions() {
     setPlanner(null);
     setCurrentSession(null);
     setSessions([]);
+    setHolidays([]);
     setForm({ status: 'planned', summary: '', teacherNote: '' });
     if (!selectedClassId) return undefined;
     const load = async () => {
       try {
-        const { data } = await api.get('/teaching-sessions', { params: { classId: selectedClassId } });
+        const { data } = await api.get('/teaching-sessions', { params: { classId: selectedClassId, includeHolidays: true } });
         if (!active) return;
-        setSessions(sortSessionsByTeachingDate(data || []));
+        setSessions(sortSessionsByTeachingDate(data.sessions));
+        setHolidays(data.holidays);
         setLoadedClassId(selectedClassId);
       } catch (error) {
         if (active) toast.error(error.response?.data?.message || 'Không tải được nhật ký của lớp');
@@ -269,27 +274,34 @@ export default function AdminTeachingSessions() {
     return () => { ++plannerRequestRef.current; };
   }, [loadedClassId, selectedClassId, sessionDate, sessionStartTime, journalSessionId, routeKey]);
 
-  const summarySessionId = currentSession?.weeklyPlanKey && selectedLessonId && !currentSession.summary?.trim()
-    && ['planned', 'completed', 'partial'].includes(currentSession.status) ? currentSession._id : null;
+  const needsSummary = selectedLessonId && !currentSession?.summary?.trim()
+    && ['planned', 'completed', 'partial'].includes(currentSession?.status);
+  const refreshSessionId = currentSession?.weeklyPlanKey && (currentSession.status === 'planned' || needsSummary)
+    ? currentSession._id : null;
   const summaryEndTime = currentSession?.endTime;
 
   useEffect(() => {
-    if (!summarySessionId || !summaryEndTime || saving || generatingSummary) return;
+    if (!refreshSessionId || !summaryEndTime || saving || generatingSummary) return;
     const endsAt = Date.parse(`${sessionDate}T${summaryEndTime}:00+07:00`);
     if (!Number.isFinite(endsAt)) return;
     const requestId = plannerRequestRef.current;
     const controller = new AbortController();
     let checking = false;
 
-    async function refreshSummary() {
+    async function refreshSession() {
       if (checking || document.hidden || Date.now() < endsAt) return;
       checking = true;
       try {
-        const { data } = await api.get(`/teaching-sessions/${summarySessionId}`, { signal: controller.signal });
-        if (controller.signal.aborted || requestId !== plannerRequestRef.current || !data?.summary?.trim()) return;
+        const { data } = await api.get(`/teaching-sessions/${refreshSessionId}`, { signal: controller.signal });
+        if (controller.signal.aborted || requestId !== plannerRequestRef.current || !data) return;
+        if (data.status === currentSession.status && data.summary === currentSession.summary) return;
         setCurrentSession(data);
         setSessions(prev => upsertSession(prev, data));
-        setForm(prev => prev.summary ? prev : { ...prev, summary: data.summary });
+        setForm(prev => ({
+          ...prev,
+          status: prev.status === currentSession.status ? data.status : prev.status,
+          summary: prev.summary === (currentSession.summary || '') ? data.summary || '' : prev.summary,
+        }));
       } catch {
         // A temporary request failure can be retried on the next refresh.
       } finally {
@@ -297,14 +309,14 @@ export default function AdminTeachingSessions() {
       }
     }
 
-    const timer = window.setInterval(refreshSummary, 30000);
-    document.addEventListener('visibilitychange', refreshSummary);
+    const timer = window.setInterval(refreshSession, 30000);
+    document.addEventListener('visibilitychange', refreshSession);
     return () => {
       controller.abort();
       window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshSummary);
+      document.removeEventListener('visibilitychange', refreshSession);
     };
-  }, [summarySessionId, summaryEndTime, sessionDate, saving, generatingSummary]);
+  }, [refreshSessionId, summaryEndTime, sessionDate, currentSession, saving, generatingSummary]);
 
   const selectSlot = (date, startTime = '', sessionId = '') => {
     if (date === sessionDate && startTime === sessionStartTime && sessionId === journalSessionId) return;
@@ -421,7 +433,24 @@ export default function AdminTeachingSessions() {
           </select>
         </div>
         <TeachingDatePicker classroom={selectedClass} date={sessionDate} open={datePickerOpen}
-          onOpenChange={setDatePickerOpen} onSelect={selectSlot} />
+          sessions={sessions} holidays={holidays}
+          onOpenChange={setDatePickerOpen} onSelect={selectSlot}>
+          {availableSlots.length > 1 && (
+            <select aria-label="Ca dạy trong ngày" className="input-field" value={activeStartTime}
+              onChange={event => selectSlot(sessionDate, event.target.value)}>
+              {availableSlots.map(slot => <option key={slot.startTime} value={slot.startTime}>{slot.startTime}–{slot.endTime}{slot.isHoliday ? ' · Nghỉ' : ''}</option>)}
+            </select>
+          )}
+          {loadingPlanner ? <p role="status">Đang tải buổi dạy…</p>
+            : selectedSlot?.isHoliday ? <p className="text-red-700">Buổi này nghỉ.</p>
+            : selectedLessonId ? (
+              <>
+                <p className="break-words font-semibold text-blue-900">{selectedLesson.title}</p>
+                <LessonAssignments key={selectedLessonId} lessonId={selectedLessonId} classId={selectedClassId} onOpenExam={openExamPrintLink} />
+              </>
+            ) : selectedExam ? <button type="button" className="block text-left text-blue-700 hover:underline" onClick={() => openExamPrintLink(selectedExam._id)}>{selectedExam.title}</button>
+              : <p className="text-gray-500">Chưa có bài học cho buổi này.</p>}
+        </TeachingDatePicker>
         {availableSlots.length > 1 && <div>
           <label htmlFor="teaching-slot" className="mb-1 block text-xs font-medium text-gray-500">Giờ dạy</label>
           <select id="teaching-slot" className="input-field" value={availableSlots.some(slot => slot.startTime === activeStartTime) ? activeStartTime : ''} onChange={event => selectSlot(sessionDate, event.target.value)}>
@@ -444,7 +473,7 @@ export default function AdminTeachingSessions() {
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">Nhật ký buổi dạy</h2>
                 {selectedLesson && selectedLesson.title !== selectedSlot?.topic && <p className="mt-1 text-sm text-gray-500">{selectedLesson.title}</p>}
-                {selectedExam && selectedExam._id !== selectedSlot?.exam && <a href={`/admin/exams/${selectedExam._id}/edit`} className="mt-1 inline-block text-sm text-blue-700 hover:underline">{selectedExam.title}</a>}
+                {selectedExam && selectedExam._id !== selectedSlot?.exam && <button type="button" onClick={() => openExamPrintLink(selectedExam._id)} className="mt-1 text-left text-sm text-blue-700 hover:underline">{selectedExam.title}</button>}
               </div>
               <span className={`rounded-full border px-3 py-1 text-xs font-medium ${statusClass[form.status]}`}>
                 {statusOptions.find((item) => item.value === form.status)?.label}

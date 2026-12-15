@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays, classPlanGroups, classTeachingCalendar, classWeekPlanEntries, planLessonAutoOpenAt,
-  teachingSessionLink, upcomingPlannedLessons, weekStartFor, weekEntries,
+  teachingDayStatuses, teachingSessionLink, upcomingPlannedLessons, weekStartFor, weekEntries,
 } from '../src/utils/weeklyTeachingPlan.js';
 
 test('week navigation handles Sunday and year boundaries', () => {
@@ -17,6 +17,24 @@ const classes = [{ _id: 'class', schedules: [
   { dayOfWeek: 1, startTime: '17:00', endTime: '18:30' },
   { dayOfWeek: 0, startTime: '08:00', endTime: '09:30' },
 ] }];
+
+test('calendar distinguishes actual lessons, plans, holidays and mixed days', () => {
+  const states = teachingDayStatuses(classes[0], [
+    { date: '2026-11-02T00:00:00.000Z', startTime: '19:00', status: 'completed' },
+    { date: '2026-11-08', status: 'planned' },
+    { date: '2026-11-15', status: 'partial' },
+    { date: '2026-11-22', status: 'rescheduled' },
+    { date: '2026-11-29', status: 'skipped' },
+  ], [
+    { date: '2026-11-02', startTime: '17:00' },
+    { date: '2026-11-08', startTime: '08:00' },
+  ]);
+  assert.deepEqual(states.get('2026-11-02'), ['completed', 'off']);
+  assert.deepEqual(states.get('2026-11-08'), ['off']);
+  assert.deepEqual(states.get('2026-11-15'), ['partial']);
+  assert.deepEqual(states.get('2026-11-22'), ['off']);
+  assert.deepEqual(states.get('2026-11-29'), ['off']);
+});
 
 test('week entries retain multiple sessions per day and saved plans', () => {
   const entries = weekEntries(classes, '2026-11-02', [{ class: 'class', date: '2026-11-02', startTime: '17:00', endTime: '18:30', topic: 'Lesson', note: 'Prepare' }]);

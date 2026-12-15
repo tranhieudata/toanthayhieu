@@ -1,6 +1,12 @@
 export function currentYear(date = new Date()) {
   return Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' }).format(date));
 }
+
+export function lessonExamLevel(levels, courseLevel, selectedGrade) {
+  const linked = levels.find(level => level._id === (courseLevel?._id || courseLevel));
+  if (!selectedGrade || gradeNumber(linked) === selectedGrade) return linked;
+  return levels.find(level => level.isActive !== false && gradeNumber(level) === selectedGrade) || linked;
+}
 export function gradeFromBirthYear(birthYear, date = new Date()) {
   if (!Number.isInteger(birthYear) || birthYear < 1900 || birthYear > currentYear(date)) return null;
   const grade = currentYear(date) - birthYear - 5;

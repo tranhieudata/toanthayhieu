@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
@@ -7,6 +8,7 @@ import RichTextEditor from '../../components/RichTextEditor';
 import PdfUploader from '../../components/PdfUploader';
 import VN_MATH_CURRICULUM from '../../utils/vnMathCurriculum';
 import { gradeNumber, gradeOptions } from '../../hooks/useGradeOptions';
+import { lessonExamLevel } from '../../utils/classGrade';
 
 const FALLBACK_LEVELS = [
   { key: 'NB', name: 'Nhận biết' },
@@ -267,11 +269,42 @@ function CellInput({ value, onChange }) {
   );
 }
 
-export default function AdminExamEditor() {
+function ExamPopup({ children, onClose, busy }) {
+  const panel = useRef(null);
+  useEffect(() => {
+    const root = document.getElementById('root');
+    const previous = document.activeElement;
+    const overflow = document.body.style.overflow;
+    root.inert = true;
+    document.body.style.overflow = 'hidden';
+    panel.current.focus();
+    return () => {
+      root.inert = false;
+      document.body.style.overflow = overflow;
+      previous?.focus();
+    };
+  }, []);
+
+  return createPortal(
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/50 p-2 sm:p-6">
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="Tạo đề kiểm tra mới" tabIndex={-1}
+        onKeyDown={event => { if (event.key === 'Escape' && !busy && !event.defaultPrevented) onClose(); }}
+        className="max-h-full w-full max-w-6xl overflow-y-auto overscroll-contain rounded-2xl bg-gray-50 p-4 shadow-xl outline-none sm:p-6">
+        {children}
+      </div>
+    </div>, document.body
+  );
+}
+
+export default function AdminExamEditor({ lessonContext, onClose, onSaved }) {
   const navigate = useNavigate();
-  const { id } = useParams();
+  const { id: routeId } = useParams();
+  const id = lessonContext ? null : routeId;
+  const contextLesson = lessonContext?.lesson._id || '';
+  const courseLevel = lessonContext?.course.level;
+  const initialGrade = lessonContext?.grade || gradeNumber(courseLevel);
   const [searchParams] = useSearchParams();
-  const contextCourse = searchParams.get('course');
+  const contextCourse = lessonContext?.course._id || searchParams.get('course');
   const returnToCourse = (courseId) => `/admin/content?course=${courseId}&tab=exams`;
   const backUrl = contextCourse ? returnToCourse(contextCourse) : '/admin/exams';
   const isEdit = Boolean(id);
@@ -283,29 +316,29 @@ export default function AdminExamEditor() {
   const [copyingBankExam, setCopyingBankExam] = useState(false);
   const bankRequest = useRef(null);
   const createdExamId = useRef(null);
-  const [curriculumGrade, setCurriculumGrade] = useState(6);
+  const [curriculumGrade, setCurriculumGrade] = useState(initialGrade || 6);
   const [form, setForm] = useState({
     title: '',
     content: '',
     solutionContent: '',
     solutionImages: [],
     course: contextCourse || '',
-    lesson: '',
-    level: '',
+    lesson: contextLesson,
+    level: courseLevel?._id || courseLevel || '',
     totalQuestions: '',
     isTemplate: false,
     note: '',
     pdfAttachments: [],
     classSchedules: [],
-    matrix: createDefaultMatrix(FALLBACK_LEVELS, 6),
+    matrix: createDefaultMatrix(FALLBACK_LEVELS, initialGrade || 6),
     paperLevels: [],
     examPackage: null,
     assignHomework: false,
     homeworkClasses: [],
     homeworkDueDate: '',
   });
-  const [courses, setCourses] = useState([]);
-  const [lessons, setLessons] = useState([]);
+  const [courses, setCourses] = useState(lessonContext ? [lessonContext.course] : []);
+  const [lessons, setLessons] = useState(lessonContext ? [lessonContext.lesson] : []);
   const [classes, setClasses] = useState([]);
   const [classLevels, setClassLevels] = useState([]);
   const [sourceHomeworks, setSourceHomeworks] = useState([]);
@@ -327,9 +360,19 @@ export default function AdminExamEditor() {
   }, [classLevels, isEdit, curriculumGrade]);
 
   useEffect(() => {
-    api.get('/courses/admin/all').then(r => setCourses(r.data || [])).catch(() => {});
+    if (!lessonContext) api.get('/courses/admin/all').then(r => setCourses(r.data || [])).catch(() => {});
     api.get('/classes').then(r => setClasses(r.data || [])).catch(() => {});
-    api.get('/levels').then(r => setClassLevels(r.data || [])).catch(() => {});
+    api.get('/levels').then(({ data }) => {
+      const levels = data || [];
+      setClassLevels(levels);
+      if (!lessonContext) return;
+      const level = lessonExamLevel(levels, courseLevel, initialGrade);
+      if (level) {
+        setForm(f => ({ ...f, level: level._id }));
+        const grade = gradeNumber(level);
+        if (grade) updateCurriculumGrade(grade);
+      }
+    }).catch(() => { if (lessonContext) toast.error('Không tải được danh sách khối'); });
     api.get('/exams', { params: { isTemplate: 'true' } }).then(r => setExamBank(r.data || [])).catch(() => {});
     api.get('/settings')
       .then(r => {
@@ -338,13 +381,14 @@ export default function AdminExamEditor() {
         if (!isEdit) {
           const normalized = normalizeLevelOptions(levels);
           setCognitiveLevels(normalized);
-          setForm(f => (f.examPackage ? f : { ...f, matrix: createDefaultMatrix(normalized, 6) }));
+          setForm(f => (f.examPackage ? f : { ...f, matrix: createDefaultMatrix(normalized, initialGrade || 6) }));
         }
       })
       .catch(() => {});
   }, [isEdit]);
 
   useEffect(() => {
+    if (lessonContext) return;
     if (!form.course) {
       setLessons([]);
       return;
@@ -449,8 +493,8 @@ export default function AdminExamEditor() {
         solutionContent: '',
         solutionImages: [],
         course: contextCourse || '',
-        lesson: '',
-        level: '',
+        lesson: contextLesson,
+        level: lessonContext ? f.level : '',
         totalQuestions: '',
         note: '',
         pdfAttachments: [],
@@ -468,7 +512,7 @@ export default function AdminExamEditor() {
       const { data: exam } = await api.get(`/exams/${examId}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       const levels = normalizeLevelOptions(levelOptions, exam.examPackage);
-      const grade = Number(exam.examPackage?.meta?.grade) || curriculumGrade || 6;
+      const grade = lessonContext ? curriculumGrade : Number(exam.examPackage?.meta?.grade) || curriculumGrade || 6;
       setCurriculumGrade(grade);
       setCognitiveLevels(levels);
       setForm(f => ({
@@ -478,8 +522,8 @@ export default function AdminExamEditor() {
         solutionContent: exam.solutionContent || '',
         solutionImages: exam.solutionImages || [],
         course: contextCourse || exam.course?._id || exam.course || exam.lesson?.course?._id || exam.lesson?.course || f.course || '',
-        lesson: contextCourse ? '' : exam.lesson?._id || exam.lesson || '',
-        level: exam.level?._id || exam.level || '',
+        lesson: contextCourse ? contextLesson : exam.lesson?._id || exam.lesson || '',
+        level: lessonContext ? f.level : exam.level?._id || exam.level || '',
         totalQuestions: exam.totalQuestions || '',
         isTemplate: false,
         note: exam.note ? `Sao chép từ ngân hàng đề: ${exam.title}` : f.note,
@@ -650,7 +694,11 @@ export default function AdminExamEditor() {
         sourceExamId = data._id;
         createdExamId.current = sourceExamId;
       }
-      if (!isEdit && contextCourse && form.course) await api.put(`/courses/${form.course}/exams/${sourceExamId}`);
+      let courseExam;
+      if (!isEdit && contextCourse && form.course) {
+        const { data } = await api.put(`/courses/${form.course}/exams/${sourceExamId}`);
+        courseExam = data;
+      }
       const latestSourceHomeworks = sourceExamId
         ? (await api.get('/homeworks', { params: { sourceExam: sourceExamId } }).catch(() => ({ data: sourceHomeworks }))).data || []
         : [];
@@ -686,6 +734,10 @@ export default function AdminExamEditor() {
         toast.success(`Đã thêm vào phần Bài tập cho ${form.homeworkClasses.length} lớp`);
       }
       toast.success(isEdit ? 'Đã cập nhật đề kiểm tra' : 'Đã tạo đề kiểm tra');
+      if (lessonContext) {
+        if (courseExam) onSaved?.(courseExam);
+        return onClose();
+      }
       navigate(contextCourse && form.course ? returnToCourse(form.course) : backUrl, { state: { savedExamId: sourceExamId } });
     } catch (err) {
       toast.error(err.response?.data?.message || 'Lỗi lưu đề');
@@ -702,10 +754,11 @@ export default function AdminExamEditor() {
     );
   }
 
-  return (
+  const closeEditor = onClose || (() => navigate(backUrl));
+  const editor = (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex items-center gap-4">
-        <button onClick={() => navigate(backUrl)} className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-800">
+        <button disabled={loading} onClick={closeEditor} className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-800">
           <FiArrowLeft size={16} /> Quay lại
         </button>
         <h1 className="text-xl font-bold text-gray-900">{isEdit ? 'Chỉnh sửa đề kiểm tra' : 'Tạo đề kiểm tra mới'}</h1>
@@ -750,6 +803,7 @@ export default function AdminExamEditor() {
               <select
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 value={form.course}
+                disabled={Boolean(lessonContext)}
                 onChange={e => handleCourseChange(e.target.value)}
               >
                 <option value="">-- Chọn khóa học --</option>
@@ -757,11 +811,11 @@ export default function AdminExamEditor() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Bài học (tùy chọn)</label>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Bài học{!lessonContext && ' (tùy chọn)'}</label>
               <select
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 value={form.lesson}
-                disabled={!form.course}
+                disabled={!form.course || Boolean(lessonContext)}
                 onChange={e => handleLessonChange(e.target.value)}
               >
                 <option value="">Không gắn bài học</option>
@@ -1202,7 +1256,7 @@ export default function AdminExamEditor() {
         )}
 
         <div className="flex gap-3 pb-8">
-          <button type="button" onClick={() => navigate(backUrl)} className="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50">
+          <button type="button" disabled={loading} onClick={closeEditor} className="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50">
             Hủy
           </button>
           <button disabled={loading || uploadingPdf || copyingBankExam} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60">
@@ -1213,4 +1267,5 @@ export default function AdminExamEditor() {
       </form>
     </div>
   );
+  return lessonContext ? <ExamPopup onClose={onClose} busy={loading}>{editor}</ExamPopup> : editor;
 }

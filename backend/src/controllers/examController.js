@@ -471,7 +471,7 @@ const getExams = async (req, res) => {
       filter._id = { $in: ids };
       if (req.query.summary === 'true') {
         const exams = await Exam.find(filter)
-          .select('title isTemplate classSchedules')
+          .select('title lesson isTemplate classSchedules')
           .populate('classSchedules.class', 'name')
           .sort({ createdAt: -1 })
           .lean();

@@ -173,6 +173,22 @@ const getLessonById = async (req, res) => {
   }
 };
 
+// GET /api/lessons/:id/assignments
+const getLessonAssignments = async (req, res) => {
+  try {
+    const lesson = req.params.id;
+    const homeworkFilter = { lesson };
+    if (req.query.classId) homeworkFilter.class = req.query.classId;
+    const [exams, homeworks] = await Promise.all([
+      Exam.find({ lesson }).select('title').sort({ createdAt: -1 }).lean(),
+      Homework.find(homeworkFilter).select('title class sourceExam').populate('class', 'name').sort({ createdAt: -1 }).lean(),
+    ]);
+    res.json({ exams, homeworks });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // GET /api/lessons/:id/bundle
 // Gom nội dung bài học + bài tập về nhà + đề kiểm tra + tiến độ buổi dạy.
 const getLessonBundle = async (req, res) => {
@@ -532,4 +548,4 @@ const deleteCriteria = async (req, res) => {
   }
 };
 
-module.exports = { getLessons, getLessonById, getLessonBundle, createLesson, updateLesson, reorderLessons, deleteLesson, toggleLessonStatus, generateLessonContent, generateWithGemini, addCriteria, updateCriteria, deleteCriteria };
+module.exports = { getLessons, getLessonById, getLessonBundle, getLessonAssignments, createLesson, updateLesson, reorderLessons, deleteLesson, toggleLessonStatus, generateLessonContent, generateWithGemini, addCriteria, updateCriteria, deleteCriteria };

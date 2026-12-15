@@ -1,23 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FiEdit2, FiEye, FiMinusCircle, FiMoreHorizontal, FiPrinter, FiTrash2 } from 'react-icons/fi';
-import toast from 'react-hot-toast';
-import api from '../api/axios';
-
-async function openParentPrintLink(examId) {
-  const printWindow = window.open('', '_blank');
-  try {
-    const { data } = await api.post(`/exams/${examId}/print-link`);
-    if (printWindow) {
-      printWindow.location.href = data.parentPrintUrl;
-    } else {
-      window.location.href = data.parentPrintUrl;
-    }
-  } catch {
-    printWindow?.close();
-    toast.error('Không mở được link phụ huynh');
-  }
-}
+import { openExamPrintLink } from '../utils/examPrint';
 
 export default function AdminExamActions({ exam, onView, editTo, onDelete, deleteDisabled, onRemove, removeDisabled }) {
   const details = useRef(null);
@@ -55,7 +39,7 @@ export default function AdminExamActions({ exam, onView, editTo, onDelete, delet
 
   return (
     <div className="flex shrink-0 items-center gap-2">
-      <button type="button" onClick={() => openParentPrintLink(exam._id)}
+      <button type="button" onClick={() => openExamPrintLink(exam._id)}
         className="inline-flex items-center gap-1.5 rounded-lg bg-purple-50 px-3 py-2 text-sm font-medium text-purple-700 hover:bg-purple-100"
         title={`Mở bản in: ${exam.title}`}>
         <FiPrinter size={16} aria-hidden="true" /> In

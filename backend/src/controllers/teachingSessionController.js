@@ -1,4 +1,5 @@
 const TeachingSession = require('../models/TeachingSession');
+const WeeklyTeachingPlan = require('../models/WeeklyTeachingPlan');
 const Class = require('../models/Class');
 const Lesson = require('../models/Lesson');
 const Homework = require('../models/Homework');
@@ -251,6 +252,15 @@ const getTeachingSessions = async (req, res) => {
 
     const sessions = await populateTeachingSession(TeachingSession.find(filter))
       .sort({ date: -1, createdAt: -1 });
+    if (filter.class && req.query.includeHolidays === 'true') {
+      const plans = await WeeklyTeachingPlan.find({
+        entries: { $elemMatch: { class: filter.class, isHoliday: true } },
+      }).select('entries.class entries.isHoliday entries.date entries.startTime').lean();
+      const holidays = plans.flatMap(plan => plan.entries
+        .filter(entry => entry.isHoliday && String(entry.class) === filter.class)
+        .map(({ date, startTime }) => ({ date, startTime })));
+      return res.json({ sessions, holidays });
+    }
     res.json(sessions);
   } catch (err) {
     res.status(500).json({ message: err.message });

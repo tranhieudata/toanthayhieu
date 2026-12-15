@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { FiArrowLeft, FiSave, FiClock, FiPlus, FiCpu, FiZap, FiBookOpen } from 'react-icons/fi';
 import RichTextEditor from '../../components/RichTextEditor';
 import PdfUploader from '../../components/PdfUploader';
+import AdminExamEditor from './AdminExamEditor';
 import LessonReviewEditor from '../../components/LessonReviewEditor';
 import VN_MATH_CURRICULUM from '../../utils/vnMathCurriculum';
 
@@ -61,6 +62,7 @@ export default function AdminLessonEditor() {
   });
   const [aiGenerating, setAiGenerating] = useState(false);
 
+  const [examContext, setExamContext] = useState(null);
   const formRef = useRef(form);
   const draftIdRef = useRef(null);
   useEffect(() => { formRef.current = form; }, [form]);
@@ -159,9 +161,41 @@ export default function AdminLessonEditor() {
       .catch(() => setCourseLessons([]));
   }, [currentCourseId]);
 
+  const saveDraft = async (lesson, course) => {
+    const payload = { ...lesson, course, isPublished: false };
+    if (draftIdRef.current) {
+      await api.put('/lessons/' + draftIdRef.current, payload);
+    } else {
+      const { data } = await api.post('/lessons', payload);
+      draftIdRef.current = data._id;
+      setDraftId(data._id);
+    }
+    return draftIdRef.current;
+  };
+
+  const openExercise = async () => {
+    if (!form.title.trim()) return toast.error('Nhập tiêu đề bài học trước khi tạo bài tập');
+    if (!currentCourseId) return toast.error('Vui lòng chọn khóa học');
+    const course = courses.find(item => item._id === currentCourseId);
+    setAutoSaving(true);
+    try {
+      const lessonId = id || await saveDraft(form, currentCourseId);
+      if (!id) setLastSaved(new Date());
+      setExamContext({
+        course: course || { _id: currentCourseId, title: courseName },
+        lesson: { _id: lessonId, title: form.title },
+        grade: Number(aiForm.grade) || null,
+      });
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Không thể lưu nháp bài học');
+    } finally {
+      setAutoSaving(false);
+    }
+  };
+
   // Auto-save mỗi 30 giây
   useEffect(() => {
-    if (fetching) return undefined;
+    if (fetching || autoSaving || loading || examContext) return undefined;
     const timer = setInterval(async () => {
       const f = formRef.current;
       if (imageUploadingRef.current) return;
@@ -175,13 +209,8 @@ export default function AdminLessonEditor() {
         if (isEdit) {
           // Bài học đang chỉnh sửa → PUT im lặng
           await api.put(`/lessons/${id}`, f);
-        } else if (draftIdRef.current) {
-          // Đã tạo nháp trước đó → PUT cập nhật nháp
-          await api.put(`/lessons/${draftIdRef.current}`, { ...f, course: courseIdToUse });
         } else {
-          // Bài học mới → POST tạo nháp lần đầu
-          const res = await api.post('/lessons', { ...f, course: courseIdToUse, isPublished: false });
-          setDraftId(res.data._id);
+          await saveDraft(f, courseIdToUse);
         }
         setLastSaved(new Date());
       } catch {
@@ -192,7 +221,7 @@ export default function AdminLessonEditor() {
     }, AUTO_SAVE_INTERVAL);
 
     return () => clearInterval(timer);
-  }, [id, courseId, isEdit, fetching]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, courseId, isEdit, fetching, autoSaving, loading, examContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handlePickLessonTopic = (chapter, topic) => {
     setAiForm(prev => ({ ...prev, chapter, topic }));
@@ -235,6 +264,7 @@ export default function AdminLessonEditor() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (autoSaving || loading) return;
     if (imageUploading) {
       toast.error('Vui lòng chờ tải ảnh xong trước khi lưu bài.');
       return;
@@ -317,6 +347,7 @@ export default function AdminLessonEditor() {
         {(
           <button
             type="button"
+            disabled={loading || autoSaving}
             onClick={() => {
               if (isEdit) navigate(currentCourseId ? `/admin/lessons/new?course=${currentCourseId}` : '/admin/lessons/new');
               else resetCreateForm();
@@ -427,6 +458,7 @@ export default function AdminLessonEditor() {
                   const selected = courses.find(course => course._id === e.target.value);
                   setForm(prev => ({ ...prev, course: e.target.value }));
                   setCourseName(selected?.title || '');
+                  setAiForm(prev => ({ ...prev, grade: '', chapter: '', topic: '' }));
                 }}
                 required
               >
@@ -726,7 +758,7 @@ export default function AdminLessonEditor() {
           </button>
           <button
             type="submit"
-            disabled={loading || imageUploading}
+            disabled={loading || autoSaving || imageUploading}
             className="btn-primary flex-1 flex items-center justify-center gap-2"
           >
             <FiSave size={16} />
@@ -734,8 +766,21 @@ export default function AdminLessonEditor() {
           </button>
         </div>
       </form>
+        <section className="card mb-5 flex flex-wrap items-center justify-between gap-3 p-5">
+          <div>
+            <h2 className="font-semibold text-gray-900">Bài tập</h2>
+            <p className="mt-1 text-sm text-gray-500">
+              {isEdit ? 'Tạo đề kiểm tra cho bài học này.' : 'Bài học sẽ được lưu nháp khi mở trình tạo đề kiểm tra.'}
+            </p>
+          </div>
+          <button type="button" className="btn-primary flex items-center gap-2" onClick={openExercise}
+            disabled={loading || autoSaving || imageUploading}>
+            <FiPlus /> Tạo bài tập
+          </button>
+        </section>
+        {examContext && <AdminExamEditor lessonContext={examContext} onClose={() => setExamContext(null)} />}
         <div id="garden-review">
-          {(id || draftId) ? <LessonReviewEditor key={id || draftId} lesson={{ _id: id || draftId, title: form.title }} initialOpen /> : <div className="card p-5"><h2 className="font-semibold text-gray-900">Trắc nghiệm ôn tập tưới cây</h2><p className="mt-2 text-sm text-gray-500">Lưu bài học hoặc chờ lưu nháp để tạo bài trắc nghiệm 10–20 câu tại đây.</p></div>}
+          <LessonReviewEditor key={id || draftId || 'new'} lesson={{ _id: id || draftId, title: form.title }} initialOpen={isEdit} />
         </div>
       </div>
       </div>

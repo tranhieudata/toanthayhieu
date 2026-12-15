@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { encryptToken, decryptToken, localTime, isQuiet, weekStart, websiteLink } = require('../src/services/telegramApi');
+const { encryptToken, decryptToken, telegramApi, localTime, isQuiet, weekStart, websiteLink } = require('../src/services/telegramApi');
 const { validateConfig, publicConfig } = require('../src/controllers/telegramController');
 const { isAuthorized } = require('../src/services/telegramInteractions');
 const { noteTasks } = require('../src/services/telegramData');
@@ -9,6 +9,19 @@ const { safeError } = require('../src/services/telegramWorker');
 const { summaryDate } = require('../src/services/telegramTeachingSummary');
 const { canDeliverNotification } = require('../src/services/telegramGroups');
 const { updateContext, conversationChatId, contextRouting } = require('../src/services/telegramContext');
+
+test('Telegram polling recovers from transient network failures without replaying uncertain sends', async t => {
+  let calls = 0;
+  const config = { token: 'secret-token' };
+  t.mock.method(global, 'fetch', async () => {
+    calls++;
+    if (calls !== 2) throw new Error('secret-token', { cause: { code: 'ECONNRESET' } });
+    return { ok: true, json: async () => ({ ok: true, result: [] }) };
+  });
+  assert.deepEqual(await telegramApi(config, 'getUpdates'), []);
+  await assert.rejects(telegramApi(config, 'sendMessage'), error => !error.message.includes(config.token));
+  assert.equal(calls, 3);
+});
 
 test('tokens are encrypted with authenticated encryption and never returned in settings', t => {
   const previous = process.env.TELEGRAM_ENCRYPTION_KEY;

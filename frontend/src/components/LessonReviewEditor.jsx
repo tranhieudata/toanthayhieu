@@ -11,7 +11,7 @@ export default function LessonReviewEditor({ lesson, initialOpen = false }) {
   const [questions, setQuestions] = useState(() => Array.from({ length: 10 }, question));
   const [published, setPublished] = useState(true), [count, setCount] = useState(10), [busy, setBusy] = useState('');
   useEffect(() => {
-    if (!open || loaded) return;
+    if (!lesson._id || !open || loaded) return;
     let active = true;
     api.get(`/lessons/${lesson._id}/review`).then(({ data }) => {
       if (!active) return;
@@ -39,8 +39,9 @@ export default function LessonReviewEditor({ lesson, initialOpen = false }) {
   }
   return <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 mb-5">
     <button type="button" className="flex w-full items-center justify-between gap-3 text-left" aria-expanded={open} onClick={() => setOpen(value => !value)}><span className="flex items-center gap-2 font-semibold text-emerald-800"><FiDroplet /> Ôn tập để tưới cây</span><span className="text-sm text-emerald-700">{open ? 'Thu gọn' : 'Tạo / chỉnh sửa →'}</span></button>
-    <p className="text-xs text-gray-600 mt-2">10–20 câu trắc nghiệm trong Vườn của tôi. Mỗi câu đúng = 1 điểm năng lượng; mỗi bài nhận điểm một lần. Chỉ học sinh thuộc lớp có khóa học này được làm bài đã công bố.</p>
-    {open && <div className="mt-4">
+    {open && <p className="text-xs text-gray-600 mt-2">10–20 câu trắc nghiệm trong Vườn của tôi. Mỗi câu đúng = 1 điểm năng lượng; mỗi bài nhận điểm một lần. Chỉ học sinh thuộc lớp có khóa học này được làm bài đã công bố.</p>}
+    {open && !lesson._id && <p className="mt-2 text-sm text-gray-500">Lưu bài học hoặc chờ lưu nháp để tạo bài ôn tập.</p>}
+    {open && lesson._id && <div className="mt-4">
       {error && <p role="alert" className="text-red-600 mb-3">{error}<button type="button" className="ml-3 underline" onClick={() => { setOpen(false); setError(''); }}>Đóng và mở lại để tải lại</button></p>}
       {!loaded && !error && <p className="text-sm text-gray-500">Đang tải bài ôn tập…</p>}
       {loaded && <fieldset disabled={Boolean(busy)} className="space-y-4 min-w-0">

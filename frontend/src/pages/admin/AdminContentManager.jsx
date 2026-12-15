@@ -6,6 +6,8 @@ import { FiBook, FiFileText, FiLayers, FiPlus, FiEdit2, FiTrash2, FiX, FiChevron
 import VN_MATH_CURRICULUM from '../../utils/vnMathCurriculum';
 import { openAuthenticatedPage } from '../../utils/authSession';
 import { gradeNumber } from '../../utils/classGrade';
+import AdminExamEditor from './AdminExamEditor';
+import LessonAssignments from '../../components/LessonAssignments';
 import AdminCourseExamList from '../../components/AdminCourseExamList';
 import CourseExamPicker from '../../components/CourseExamPicker';
 import 'katex/dist/katex.min.css';
@@ -28,10 +30,11 @@ export default function AdminContentManager() {
   const [movingCourseExam, setMovingCourseExam] = useState(false);
   const exams = courseExams.courseId === selectedCourseId ? courseExams.items : [];
   const [lessons, setLessons] = useState([]);
-  const [exercises, setExercises] = useState([]);
+  const [assignmentVersion, setAssignmentVersion] = useState(0);
   const requestedTab = searchParams.get('tab');
   const activeTab = requestedTab === 'exams' || requestedTab !== 'lessons' && exams.length > 0 && lessons.length === 0 ? 'exams' : 'lessons';
   const [selectedLesson, setSelectedLesson] = useState(null);
+  const [creatingExam, setCreatingExam] = useState(false);
   const [searchLesson, setSearchLesson] = useState('');
   const [coursePage, setCoursePage] = useState(1);
   const [lessonPage, setLessonPage] = useState(1);
@@ -140,7 +143,7 @@ export default function AdminContentManager() {
   useEffect(() => {
     setLessons([]);
     setSelectedLesson(null);
-    setExercises([]);
+    setCreatingExam(false);
     setSearchLesson('');
     setLessonPage(1);
     setAutoLessonTopic('');
@@ -218,15 +221,6 @@ export default function AdminContentManager() {
     const nextGrade = match?.[1] && curriculum?.[match[1]] ? match[1] : Object.keys(curriculum || {})[0] || '';
     setAutoLessonGrade(nextGrade);
   }, [selectedCourse, curriculum]);
-
-  // Load exercises when lesson selected
-  useEffect(() => {
-    if (selectedLesson) {
-      api.get(`/exercises?lesson=${selectedLesson._id}`)
-        .then(res => setExercises(res.data))
-        .catch(() => setExercises([]));
-    }
-  }, [selectedLesson]);
 
   // Course operations
   const openCreateCourse = () => {
@@ -309,7 +303,6 @@ export default function AdminContentManager() {
       toast.success('Xóa thành công');
       api.get(`/lessons?course=${selectedCourse._id}`).then(res => setLessons(res.data));
       setSelectedLesson(null);
-      setExercises([]);
     } catch {
       toast.error('Xóa thất bại');
     }
@@ -366,12 +359,6 @@ export default function AdminContentManager() {
   };
 
   // Exercise operations
-  const openCreateExercise = () => {
-    setExerciseForm({ ...emptyExercise, lesson: selectedLesson._id, questions: [{ ...emptyQ, options: ['', '', '', ''] }] });
-    setEditExerciseId(null);
-    setExerciseModal(true);
-  };
-
   const openEditExercise = (ex) => {
     setExerciseForm(ex);
     setEditExerciseId(ex._id);
@@ -382,15 +369,10 @@ export default function AdminContentManager() {
     e.preventDefault();
     setLoading(true);
     try {
-      if (editExerciseId) {
-        await api.put(`/exercises/${editExerciseId}`, exerciseForm);
-        toast.success('Cập nhật bài tập thành công');
-      } else {
-        await api.post('/exercises', { ...exerciseForm, lesson: selectedLesson._id });
-        toast.success('Tạo bài tập thành công');
-      }
+      await api.put('/exercises/' + editExerciseId, exerciseForm);
+      toast.success('Cập nhật bài tập thành công');
       setExerciseModal(false);
-      api.get(`/exercises?lesson=${selectedLesson._id}`).then(res => setExercises(res.data));
+      setAssignmentVersion(v => v + 1);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Lỗi');
     } finally {
@@ -403,7 +385,7 @@ export default function AdminContentManager() {
     try {
       await api.delete(`/exercises/${id}`);
       toast.success('Xóa thành công');
-      api.get(`/exercises?lesson=${selectedLesson._id}`).then(res => setExercises(res.data));
+      setAssignmentVersion(v => v + 1);
     } catch {
       toast.error('Xóa thất bại');
     }
@@ -834,10 +816,21 @@ export default function AdminContentManager() {
           {examPickerCourse === selectedCourseId && <CourseExamPicker courseId={selectedCourseId} addedExams={exams}
             onAdded={handleExamsAdded} onClose={() => setExamPickerCourse(null)} />}
           {/* Lesson detail modal */}
+          {creatingExam && selectedLesson && (
+            <AdminExamEditor
+              lessonContext={{
+                course: selectedCourse,
+                lesson: selectedLesson,
+                grade: sortedCourses.find(item => item.course._id === selectedCourseId)?.grade,
+              }}
+              onSaved={exam => { handleExamsAdded([exam]); setAssignmentVersion(v => v + 1); }}
+              onClose={() => setCreatingExam(false)}
+            />
+          )}
           {selectedLesson && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
               <div className="bg-white rounded-xl shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
-                <div className="flex justify-between items-center p-6 border-b sticky top-0 bg-white">
+                <div className="flex justify-between items-center p-6 border-b sticky top-0 z-10 bg-white">
                   <h2 className="font-bold text-lg">{selectedLesson.title}</h2>
                   <div className="flex items-center gap-2">
                     <button
@@ -852,7 +845,7 @@ export default function AdminContentManager() {
                     >
                       <FiExternalLink size={14} /> Xem như học sinh
                     </button>
-                    <button onClick={() => { setSelectedLesson(null); setExercises([]); }}>
+                    <button onClick={() => setSelectedLesson(null)}>
                       <FiX size={24} />
                     </button>
                   </div>
@@ -890,46 +883,9 @@ export default function AdminContentManager() {
                     </div>
                   )}
 
-                  {/* Exercises section */}
-                  <div className="mt-6 pt-6 border-t">
-                    <div className="flex justify-between items-center mb-4">
-                      <h3 className="font-bold text-lg text-gray-900 flex items-center gap-2">
-                        <FiLayers size={18} /> Bài tập ({exercises.length})
-                      </h3>
-                      <button onClick={openCreateExercise} className="btn-primary text-xs flex items-center gap-1">
-                        <FiPlus size={12} /> Thêm bài tập
-                      </button>
-                    </div>
-
-                    {exercises.length === 0 ? (
-                      <div className="p-6 text-center text-gray-500">
-                        <FiLayers size={32} className="mx-auto mb-2 text-gray-300" />
-                        <p>Chưa có bài tập nào</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {exercises.map((ex) => (
-                          <div key={ex._id} className="border border-gray-200 rounded-lg p-4">
-                            <div className="flex justify-between items-start">
-                              <div>
-                                <p className="font-semibold text-gray-900">{ex.title}</p>
-                                <p className="text-xs text-gray-500 mt-1">
-                                  {ex.questions?.length || 0} câu • {ex.timeLimit} phút • Đạt {ex.passingScore}%
-                                </p>
-                              </div>
-                              <div className="flex gap-1">
-                                <button onClick={() => openEditExercise(ex)} className="text-blue-600 p-1">
-                                  <FiEdit2 size={16} />
-                                </button>
-                                <button onClick={() => handleDeleteExercise(ex._id)} className="text-red-500 p-1">
-                                  <FiTrash2 size={16} />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                  <div className="mt-6 border-t pt-6">
+                    <LessonAssignments key={selectedLesson._id + assignmentVersion} lessonId={selectedLesson._id}
+                      onCreate={() => setCreatingExam(true)} onEdit={openEditExercise} onDelete={handleDeleteExercise} />
                   </div>
                 </div>
               </div>
@@ -1035,7 +991,7 @@ export default function AdminContentManager() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center p-6 border-b sticky top-0 bg-white">
-              <h2 className="font-bold text-lg">{editExerciseId ? 'Chỉnh sửa' : 'Tạo'} bài tập</h2>
+              <h2 className="font-bold text-lg">Chỉnh sửa bài tập</h2>
               <button onClick={() => setExerciseModal(false)}><FiX /></button>
             </div>
             <form onSubmit={handleExerciseSubmit} className="p-6 space-y-4">

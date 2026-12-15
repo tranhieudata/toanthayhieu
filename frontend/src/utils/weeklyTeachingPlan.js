@@ -15,6 +15,28 @@ export function weekStartFor(key = todayKey()) {
   return addDays(key, -((day + 6) % 7));
 }
 
+export function teachingDayStatuses(classroom, sessions, holidays) {
+  const byDate = new Map();
+  function record(date, time, status) {
+    if (!byDate.has(date)) {
+      const weekday = new Date(date).getUTCDay();
+      const slots = (classroom.schedules || []).filter(slot => Number(slot.dayOfWeek) === weekday);
+      byDate.set(date, new Map(slots.map(slot => [slot.startTime, 'planned'])));
+    }
+    const slots = byDate.get(date);
+    const key = time || slots.keys().next().value;
+    slots.set(key, status);
+  }
+  for (const { date, startTime } of holidays) record(date, startTime, 'off');
+  // The journal is newest first. A completed lesson overrides an earlier holiday plan.
+  for (const session of [...sessions].reverse()) {
+    if (session.status === 'planned') continue;
+    const status = ['skipped', 'rescheduled'].includes(session.status) ? 'off' : session.status;
+    record(session.date.slice(0, 10), session.startTime, status);
+  }
+  return new Map([...byDate].map(([date, slots]) => [date, [...new Set(slots.values())]]));
+}
+
 export function classTeachingCalendar(classroom, month) {
   const weekdays = [...new Set((classroom?.schedules || [])
     .filter(schedule => schedule.dayOfWeek != null && schedule.dayOfWeek !== '')

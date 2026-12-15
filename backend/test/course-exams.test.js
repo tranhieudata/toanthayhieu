@@ -27,6 +27,7 @@ test('only explicitly selected exams appear in a course and their content follow
     app.use(express.json());
     app.use('/api/courses', require('../src/routes/courses'));
     app.use('/api/exams', require('../src/routes/exams'));
+    app.use('/api/lessons', require('../src/routes/lessons'));
     app.use('/api/teaching-sessions', require('../src/routes/teachingSessions'));
     server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
 
@@ -180,6 +181,37 @@ test('only explicitly selected exams appear in a course and their content follow
     assert.equal((await request(student, bankPreview)).status, 403);
     assert.deepEqual((await request(student, studentPath)).data.map(exam => exam._id), [examId]);
     assert.equal((await request(admin, `/exams/${bankId}`)).status, 200);
+    const previewExercise = await request(admin, '/exams', {
+      title: 'Bài tập từ xem trước', course: courseId, lesson: lesson._id, level: level._id,
+    });
+    const attached = await request(admin, attach(previewExercise.data._id), undefined, 'PUT');
+    assert.equal(attached.data.lesson, String(lesson._id));
+    const refreshed = await request(admin, listPath);
+    assert.deepEqual(refreshed.data.filter(item => item.lesson === String(lesson._id)).map(item => item._id), [previewExercise.data._id]);
+    const holiday = { ...slot, date: '2026-11-09', exam: null, isHoliday: true };
+    const savedWeek = await request(admin, weekPlan, { weekStart: holiday.date, entries: [holiday] }, 'PUT');
+    assert.equal(savedWeek.status, 200);
+    const calendarPath = '/teaching-sessions?includeHolidays=true&classId=';
+    const calendar = await request(admin, calendarPath + courseClass._id);
+    assert.deepEqual(calendar.data.holidays, [{ date: holiday.date, startTime: holiday.startTime }]);
+    assert.ok(calendar.data.sessions.some(session => session.status === 'completed'));
+    assert.deepEqual((await request(admin, calendarPath + otherClass._id)).data.holidays, []);
+    const Homework = require('../src/models/Homework');
+    await Homework.create([courseClass, otherClass].map(group => ({
+      title: 'Bài tập ' + group.name, class: group._id, createdBy: admin._id,
+      lesson: lesson._id, sourceExam: previewExercise.data._id,
+    })));
+    const assignmentsPath = `/lessons/${lesson._id}/assignments`;
+    const all = await request(admin, assignmentsPath);
+    assert.equal(all.status, 200);
+    assert.ok(all.data.exams.some(item => item.title === 'Đề theo bài học'));
+    assert.ok(all.data.exams.some(item => item._id === previewExercise.data._id));
+    assert.ok(!all.data.exams.some(item => item._id === examId));
+    assert.ok(all.data.homeworks.some(item => item.title === 'Bài tập 9B'));
+    const scoped = await request(admin, assignmentsPath + '?classId=' + courseClass._id);
+    assert.ok(scoped.data.homeworks.some(item => item.sourceExam === previewExercise.data._id));
+    assert.ok(scoped.data.homeworks.every(item => item.class._id === String(courseClass._id)));
+    assert.equal((await request(student, assignmentsPath)).status, 403);
   } finally {
     if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
     if (mongoose.connection.readyState === 1 && mongoose.connection.name === database) await mongoose.connection.dropDatabase();

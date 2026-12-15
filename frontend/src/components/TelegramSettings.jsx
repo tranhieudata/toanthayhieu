@@ -27,6 +27,21 @@ export default function TelegramSettings() {
     } catch { setError('Không tải được cài đặt Telegram. Bấm tải lại để thử lại.'); }
   };
   useEffect(() => { load(); }, []);
+  const retrying = Boolean(form?.lastError && form?.hasToken && !pair);
+  useEffect(() => {
+    if (!retrying) return;
+    const controller = new AbortController();
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const { data } = await api.get('/telegram/settings', { signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setForm(prev => ({ ...prev, lastError: data.lastError, lastPollAt: data.lastPollAt }));
+        }
+      } catch { /* Keep the latest known error until the server responds. */ }
+    }, 15000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [retrying]);
   useEffect(() => {
     if (!pair) return undefined;
     let active = true;
