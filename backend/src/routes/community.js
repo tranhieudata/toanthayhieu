@@ -121,6 +121,8 @@ async function requireFriend(req, value) {
   if (!await Friendship.exists({ ...pair(req.user._id, value), status: 'accepted' })) fail('Bạn cần kết bạn và được chấp nhận trước khi trò chuyện', 403);
   return peer;
 }
+require('./caro')(router, { wrap, fail, requireFriend, notify, id });
+require('./farm')(router, { wrap, fail });
 async function friendIds(user) {
   const rows = await Friendship.find({ ...memberships(user), status: 'accepted' }).lean();
   const ids = rows.map(row => String(row.userA) === String(user) ? row.userB : row.userA);

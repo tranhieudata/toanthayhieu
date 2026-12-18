@@ -35,7 +35,7 @@
 }
 
 @media screen and (max-width: 640px) {
-  /* Six navigation items still share one row on narrow phones. */
+  /* Keep all seven navigation labels readable on narrow phones. */
   .locket-nav-item { font-size: clamp(.625rem, 2.75vw, .75rem); }
-  .locket-nav-item > span:last-child { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .locket-nav-item > span:last-child { width: 100%; min-height: 2.4em; white-space: normal; line-height: 1.2; }
 }

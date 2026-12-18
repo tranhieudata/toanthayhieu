@@ -7,7 +7,7 @@ const Exam = require('../models/Exam');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const crypto = require('crypto');
 const { sessionDayRange } = require('../services/teachingSessionDates');
-const { findClassTeachingPlans, findWeeklyPlanEntry } = require('../services/weeklyPlanLessons');
+const { planDateKeys, findClassTeachingPlans, findWeeklyPlanEntry } = require('../services/weeklyPlanLessons');
 const { writeTeachingSummary } = require('../services/teachingSummary');
 
 function lessonIdOf(session) {
@@ -356,7 +356,16 @@ const createTeachingSession = async (req, res) => {
       manualPdfs: data.printablePdfs,
     });
 
-    if (!data.nextRecommendation?.lesson) {
+    if (!lessonId && data.startTime) {
+      const slot = await findWeeklyPlanEntry(data.class, data.date, data.startTime);
+      if (slot && !slot.isHoliday && !slot.lesson && !slot.exam && slot.topic?.trim()) {
+        data.weeklyPlanKey = [planDateKeys(data.date).weekStart, data.class, slot.date, slot.startTime].join(':');
+        data.endTime = slot.endTime;
+        data.planningNote = slot.note;
+      }
+    }
+
+    if (lessonId && !data.nextRecommendation?.lesson) {
       if (['partial', 'rescheduled'].includes(data.status) && lessonId) {
         data.nextRecommendation = {
           lesson: lessonId,
@@ -399,10 +408,16 @@ const updateTeachingSession = async (req, res) => {
     if (!existing) return res.status(404).json({ message: 'Không tìm thấy buổi dạy' });
 
     const data = { ...req.body };
+    if (data.status && data.status !== existing.status) {
+      data.holdCompletion = data.status === 'planned';
+      if (data.status === 'completed' && !existing.actualLesson && !data.actualLesson && existing.plannedLesson) {
+        data.actualLesson = existing.plannedLesson;
+      }
+    }
     const classId = data.class || existing.class;
     const lessonId = data.actualLesson || data.plannedLesson || existing.actualLesson || existing.plannedLesson;
 
-    if ('actualLesson' in data || 'plannedLesson' in data || 'homeworks' in data || 'exams' in data) {
+    if ('actualLesson' in req.body || 'plannedLesson' in data || 'homeworks' in data || 'exams' in data) {
       const materials = await loadLessonMaterials({ lessonId, classId, createdBy: req.user._id });
       data.printablePdfs = buildPrintablePdfs({
         homeworks: materials.homeworks,
@@ -442,16 +457,18 @@ const deleteTeachingSession = async (req, res) => {
 
 const generateParentSummary = async (req, res) => {
   try {
-    const { lessonId, classId, date, startTime, homeworkLinks } = req.body;
-    if (!lessonId || !classId) return res.status(400).json({ message: 'Thiếu lớp hoặc bài học' });
+    const { lessonId, examId, classId, date, startTime, homeworkLinks } = req.body;
+    if (!classId) return res.status(400).json({ message: 'Thiếu lớp' });
+    const planningEntry = date && startTime ? await findWeeklyPlanEntry(classId, date, startTime) : null;
 
     const [lesson, cls] = await Promise.all([
-      Lesson.findById(lessonId).populate('course', 'title'),
+      lessonId ? Lesson.findById(lessonId).select('title content')
+        : examId ? Exam.findById(examId).select('title')
+          : planningEntry?.topic?.trim() ? { title: planningEntry.topic } : null,
       Class.findById(classId).select('name'),
     ]);
     if (!lesson) return res.status(404).json({ message: 'Không tìm thấy bài học' });
 
-    const planningEntry = date && startTime ? await findWeeklyPlanEntry(classId, date, startTime) : null;
     if (planningEntry?.isHoliday) return res.status(400).json({ message: 'Buổi này được đánh dấu nghỉ trong kế hoạch tuần.' });
     res.json(await writeTeachingSummary({
       lesson, cls, date, homeworkLinks, planningTopic: planningEntry?.topic, planningNote: planningEntry?.note, allowFallback: true,

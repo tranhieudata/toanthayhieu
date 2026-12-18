@@ -6,6 +6,31 @@
 - Admin: **Cộng đồng & thử thách**, đường dẫn `/admin/community`.
 - Dữ liệu lưu MongoDB; không cần thêm biến môi trường hoặc thư viện. Các collection và index Mongoose được tạo khi chạy backend.
 
+## Game cờ caro
+
+Vào **Community → Game** tại `/community?tab=game`. X đi trước trên bàn 13×13. Người đầu tiên xếp được ít nhất 5 quân liên tiếp theo hàng ngang, dọc hoặc chéo sẽ thắng, kể cả khi bị chặn hai đầu. Bàn đầy mà chưa có người thắng thì hòa.
+
+- **Đấu máy** có ba mức Dễ, Trung bình và Khó. Nút **Đi lại** cho phép rút nước vừa đánh cùng nước đáp của máy.
+- **Chung máy** cho phép hai người luân phiên trên một thiết bị. Các ván chơi trên thiết bị chỉ được giữ trong lúc mở mục Game.
+- **Trực tuyến** cho phép chọn một người đã kết bạn và bấm **Mời chơi**. Người nhận mở thông báo hoặc chọn ván trong mục Trực tuyến rồi bấm **Nhận lời**. Mỗi cặp có một ván tại một thời điểm. Đóng ván cũ để mời chơi lại. Rời ván sẽ đóng ván cho cả hai người. MongoDB tự dọn các ván sau 24 giờ không có thay đổi.
+
+Cờ caro không trừ năng lượng hoặc phút chơi của game luyện trí nhớ.
+
+## Game nông trại
+
+Mở **Community → Game → Nông trại** tại `/community?tab=game&game=farm`. Mỗi tài khoản bắt đầu với 25 xu, 3 ô đất và một cây cà rốt đã chín. Chạm cây chín để đưa nông sản vào kho. Chọn hạt giống rồi chạm ô trống để gieo. Tưới một lần giúp giảm 30% thời gian trồng ban đầu.
+
+| Giống | Cấp | Giá hạt | Thời gian | Giá bán | XP thu hoạch |
+|---|---:|---:|---:|---:|---:|
+| Cà rốt | 1 | 0 | 30 giây | 5 | 1 |
+| Bắp | 1 | 4 | 90 giây | 15 | 2 |
+| Dâu tây | 2 | 10 | 4 phút | 34 | 3 |
+| Bí đỏ | 3 | 20 | 10 phút | 75 | 4 |
+
+Cứ 10 XP sẽ tăng một cấp. Giao đơn hàng được 3 XP và 160% giá bán, làm tròn lên. Có thể mở tối đa 9 ô đất. Chuồng gà giá 90 xu, cho một trứng sau 5 phút và bắt đầu lượt tiếp theo khi nhặt trứng. Mỗi trứng bán được 30 xu.
+
+Máy chủ lưu tiến trình theo tài khoản và tính thời gian kể cả khi đóng trang. Xu và XP chỉ dùng trong Nông trại. Các thao tác ghi kiểm tra phiên bản nông trại để tránh thu hoạch hoặc giao cùng một đơn hai lần khi mở nhiều tab.
+
 ## Cấu hình năng lượng
 
 Trang `/admin/students` có cột **Năng lượng** và nút chỉnh số dư cho từng học sinh. Hộp điều chỉnh tải số dư mới nhất, cho nhập số nguyên không âm (kể cả 0), hiển thị số tăng/giảm trước khi lưu. Nếu học sinh vừa nhận thưởng, sử dụng năng lượng hoặc admin khác vừa chỉnh số dư, hệ thống yêu cầu kiểm tra số dư mới thay vì ghi đè. Chỉ số dư sử dụng thay đổi; điểm học tập, điểm cộng đồng, thứ hạng và các phần thưởng đã mở giữ nguyên. API đọc/cập nhật là `GET/PUT /api/users/:id/energy`, chỉ admin được truy cập.

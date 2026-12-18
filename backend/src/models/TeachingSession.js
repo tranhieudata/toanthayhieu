@@ -29,6 +29,7 @@ const teachingSessionSchema = new mongoose.Schema(
       enum: ['planned', 'completed', 'partial', 'skipped', 'rescheduled'],
       default: 'planned',
     },
+    holdCompletion: { type: Boolean, default: false },
     summary: { type: String, default: '' },
     summaryRetryAt: { type: Date, select: false },
     teacherNote: { type: String, default: '' },

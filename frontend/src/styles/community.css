@@ -39,7 +39,7 @@
 .locket-curfew small { display: block; color: var(--theme-muted); font-size: var(--font-size-caption); font-weight: 400; margin-top: 3px; }
 .locket-curfew.is-curfew { border-color: var(--theme-border); background: var(--theme-warm-bg); }
 .locket-navigation { display: flex; gap: 8px; align-items: center; padding-bottom: 28px; }
-.locket-nav-item { display: flex; align-items: center; gap: 9px; padding: 12px 18px; border-radius: 30px; font-weight: 650; font-size: var(--font-size-ui); color: var(--theme-muted); }
+.locket-nav-item { display: flex; align-items: center; gap: 9px; padding: 12px 12px; border-radius: 30px; font-weight: 650; font-size: var(--font-size-ui); color: var(--theme-muted); }
 .locket-nav-item svg { font-size: 18px; }
 .locket-nav-icon { display: inline-flex; position: relative; flex-shrink: 0; }
 .locket-unread-badge { position: absolute; top: -10px; right: -12px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 20px; background: #ef5757; color: var(--theme-text); font-size: var(--font-size-caption); font-weight: 750; line-height: 1; box-shadow: 0 0 0 2px var(--locket-bg); }
@@ -186,8 +186,8 @@
   .locket-curfew { padding: 10px 13px; border-radius: 16px; margin-bottom: 24px; }
   .locket-curfew p { font-size: var(--font-size-small); }
   .locket-curfew small { font-size: var(--font-size-caption); }
-  .locket-navigation { position: fixed; bottom: 0; left: 0; right: 0; z-index: 35; padding: 13px 8px calc(12px + env(safe-area-inset-bottom)); background: var(--theme-nav-bg); backdrop-filter: blur(20px); border-top: 1px solid var(--theme-border); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; }
-  .locket-nav-item { flex-direction: column; justify-content: center; min-width: 0; gap: 6px; font-size: var(--font-size-caption); padding: 6px 2px; border-radius: 14px; white-space: nowrap; }
+  .locket-navigation { position: fixed; bottom: 0; left: 0; right: 0; z-index: 35; padding: 13px 8px calc(12px + env(safe-area-inset-bottom)); background: var(--theme-nav-bg); backdrop-filter: blur(20px); border-top: 1px solid var(--theme-border); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; }
+  .locket-nav-item { flex-direction: column; justify-content: center; min-width: 0; gap: 6px; font-size: clamp(10px, 2.6vw, 12px); padding: 6px 1px; border-radius: 14px; white-space: normal; line-height: 1.2; }
   .locket-nav-item svg { width: 20px; height: 20px; }
   .locket-nav-item.is-active { background: transparent; color: var(--theme-accent); }
   .locket-camera-stage { height: clamp(240px, 62vw, 290px); border-radius: 28px; }

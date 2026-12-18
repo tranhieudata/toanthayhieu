@@ -175,6 +175,71 @@ test('community API integration with real MongoDB', { timeout: 60000 }, async t 
       assert.equal(left.outgoing.length, 0); assert.equal(right.incoming.length, 0);
       assert.equal(await Friendship.countDocuments(), 1);
     });
+    await t.test('farm persists growth, prevents duplicate rewards and isolates accounts', async () => {
+      const farmer = await User.create({ name: 'Farmer', email: 'farmer@test.invalid' });
+      const Farm = mongoose.model('CommunityFarm');
+      const get = async who => (await request(who, 'GET', '/farm')).data;
+      let farm = await get(farmer);
+      const post = (action, index, crop) => request(farmer, 'POST', '/farm', { action, index, crop, version: farm.version });
+      const act = async (...args) => {
+        const result = await post(...args);
+        assert.equal(result.status, 200, JSON.stringify(result.data));
+        farm = result.data;
+      };
+      assert.equal(farm.plots.length, 3);
+      const race = await Promise.all([post('harvest',0),post('harvest',0)]);
+      assert.deepEqual(race.map(r => r.status).sort(),[200,409]);
+      farm = await get(farmer);
+      assert.equal(farm.stock[0], 1);
+      assert.equal((await get(b)).stock[0], 0);
+      assert.equal((await post('plant',1,3)).status,400);
+      assert.equal((await post('plant',3,0)).status,400);
+      await act('plant',1,0);
+      const ready = farm.plots[1].ready;
+      await act('water',1);
+      assert.equal(farm.plots[1].ready,ready - 9000);
+      assert.equal((await post('water',1)).status,400);
+      assert.equal((await post('harvest',1)).status,400);
+      await Farm.updateOne({ user:farmer._id }, { $set: { 'plots.1.ready': Date.now()-1 } });
+      await act('harvest',1);
+      await act('deliver');
+      assert.equal(farm.coins,41);
+      assert.equal(farm.stock[0],0);
+      await act('expand');
+      assert.equal(farm.plots.length,4);
+      assert.equal((await post('coop')).status,400);
+      await Farm.updateOne({ user:farmer._id }, { $set: { coins:90, xp:10 } });
+      await act('coop');
+      assert.equal((await post('collect')).status,400);
+      await Farm.updateOne({ user:farmer._id }, { $set: { eggAt:Date.now()-1 } });
+      await act('collect');
+      await act('sell',4);
+      assert.equal(farm.coins,30);
+      await act('plant',3,2);
+      assert.equal((await get(farmer)).plots[3].crop,2);
+    });
+    await t.test('caro requires friends, consent and legal alternating moves', async () => {
+      assert.equal((await request(a, 'POST', `/caro/invite/${outsider._id}`, {})).status, 403);
+      const invite = await request(a, 'POST', `/caro/invite/${b._id}`, {});
+      assert.equal(invite.status, 201);
+      const path = '/caro/' + invite.data._id;
+      const send = (who, action, cell, turn) => request(who, 'POST', path, { action, cell, turn });
+      assert.equal((await request(outsider, 'GET', '/caro')).data.length, 0);
+      assert.equal((await send(outsider, 'accept')).status, 404);
+      assert.equal((await send(a, 'accept')).status, 409);
+      assert.equal((await send(b, 'accept')).status, 200);
+      assert.equal((await send(b, 'move', 4, 0)).status, 409);
+      assert.equal((await send(a, 'move', 169, 0)).status, 400);
+      const race = await Promise.all([send(a,'move',0,0), send(a,'move',0,0)]);
+      assert.deepEqual(race.map(r => r.status).sort(), [200,409]);
+      assert.equal((await send(b,'move',0,1)).status,400);
+      for (let i = 1; i <= 8; i++) {
+        const result = await send(i%2 ? b : a, 'move', i%2 ? 13+Math.floor(i/2) : i/2, i);
+        assert.equal(result.data.state, i === 8 ? 'finished' : 'playing');
+      }
+      assert.equal((await send(b,'move',17,9)).status,409);
+      assert.equal((await send(b,'leave')).status,200);
+    });
     await t.test('friend requests can be rejected or withdrawn without granting chat access', async () => {
       await request(outsider, 'POST', `/friends/${b._id}/request`, {});
       assert.equal((await request(a, 'DELETE', `/friends/${outsider._id}`)).status, 404);

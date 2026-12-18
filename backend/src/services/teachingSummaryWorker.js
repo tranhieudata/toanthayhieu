@@ -1,5 +1,6 @@
 const Class = require('../models/Class');
 const Homework = require('../models/Homework');
+const Exam = require('../models/Exam');
 const Lesson = require('../models/Lesson');
 const TeachingSession = require('../models/TeachingSession');
 const WeeklyTeachingPlan = require('../models/WeeklyTeachingPlan');
@@ -24,8 +25,8 @@ function endedSlots(now) {
 }
 
 async function completeEndedSessions(now = new Date()) {
-  const due = await TeachingSession.find({ ...endedSlots(now), weeklyPlanKey: { $type: 'string' }, status: 'planned' })
-    .select('weeklyPlanKey plannedLesson plannedExam endTime updatedAt').lean();
+  const due = await TeachingSession.find({ ...endedSlots(now), weeklyPlanKey: { $type: 'string' }, status: 'planned', holdCompletion: { $ne: true } })
+    .select('weeklyPlanKey plannedLesson actualLesson plannedExam endTime updatedAt').lean();
   if (!due.length) return;
   const weeks = [...new Set(due.map(item => item.weeklyPlanKey.split(':')[0]))];
   const plans = await WeeklyTeachingPlan.find({ weekStart: { $in: weeks } }).lean();
@@ -38,23 +39,29 @@ async function completeEndedSessions(now = new Date()) {
   const updates = [];
   for (const session of due) {
     const slot = slots.get(session.weeklyPlanKey);
-    if (!slot || slot.isHoliday || slot.endTime !== session.endTime || !(slot.lesson || slot.exam)) continue;
+    if (!slot || slot.isHoliday || slot.endTime !== session.endTime || !(slot.lesson || slot.exam || slot.topic?.trim())) continue;
     if (String(slot.lesson || '') !== String(session.plannedLesson || '') ||
         String(slot.exam || '') !== String(session.plannedExam || '')) continue;
     updates.push({ updateOne: {
       filter: { _id: session._id, status: 'planned', updatedAt: session.updatedAt },
-      update: { $set: { status: 'completed' } },
+      update: { $set: { status: 'completed', ...(session.plannedLesson && !session.actualLesson
+        ? { actualLesson: session.plannedLesson } : {}) } },
     } });
   }
   if (updates.length) await TeachingSession.bulkWrite(updates);
 }
 
 function dueSummaryFilter(now) {
-  const { $or, ...filter } = endedSlots(now);
+  const { $or, endTime } = endedSlots(now);
   return {
-    ...filter,
-    plannedLesson: { $ne: null },
+    endTime,
+    $or: [
+      { weeklyPlanKey: { $exists: true } },
+      { status: { $in: ['completed', 'partial'] }, plannedLesson: { $ne: null } },
+      { status: { $in: ['completed', 'partial'] }, actualLesson: { $ne: null } },
+    ],
     status: { $in: lessonStatuses },
+    holdCompletion: { $ne: true },
     summary: emptySummary,
     $and: [
       { $or },
@@ -64,7 +71,10 @@ function dueSummaryFilter(now) {
 }
 
 function matchingPlan(entry, session) {
-  return entry && !entry.isHoliday && String(entry.lesson) === String(session.plannedLesson)
+  if (!entry) return !session.weeklyPlanKey && ['completed', 'partial'].includes(session.status);
+  return !entry.isHoliday && Boolean(entry.lesson || entry.exam || entry.topic?.trim())
+    && String(entry.lesson || '') === String(session.plannedLesson || '')
+    && String(entry.exam || '') === String(session.plannedExam || '')
     && entry.endTime === session.endTime;
 }
 
@@ -83,19 +93,22 @@ async function createDueTeachingSummaries(now = new Date()) {
 
       const lessonId = session.actualLesson || session.plannedLesson;
       const [lesson, cls, homeworks] = await Promise.all([
-        Lesson.findById(lessonId).select('title content').lean(),
+        lessonId ? Lesson.findById(lessonId).select('title content').lean()
+          : session.plannedExam ? Exam.findById(session.plannedExam).select('title').lean()
+            : { title: plan.topic },
         Class.findById(session.class).select('name').lean(),
-        Homework.find({ class: session.class, lesson: lessonId }).select('printShareToken printShareEnabled').sort({ createdAt: -1 }).lean(),
+        lessonId ? Homework.find({ class: session.class, lesson: lessonId }).select('printShareToken printShareEnabled').sort({ createdAt: -1 }).lean() : [],
       ]);
-      if (!lesson || !cls) continue;
+      const content = lesson || (plan?.topic?.trim() && { title: plan.topic });
+      if (!content || !cls) continue;
 
       const { summary } = await writeTeachingSummary({
-        lesson, cls, date: session.date, planningTopic: plan.topic, planningNote: plan.note,
+        lesson: content, cls, date: session.date, planningTopic: plan?.topic, planningNote: plan?.note,
         homeworkLinks: parentHomeworkLinks(homeworks, process.env.CLIENT_URL),
         allowFallback: true,
       });
       const latestPlan = await findWeeklyPlanEntry(session.class, session.date, session.startTime);
-      if (!matchingPlan(latestPlan, session) || latestPlan.topic !== plan.topic || latestPlan.note !== plan.note) continue;
+      if (!matchingPlan(latestPlan, session) || latestPlan?.topic !== plan?.topic || latestPlan?.note !== plan?.note) continue;
 
       await TeachingSession.updateOne({
         _id: session._id, updatedAt: session.updatedAt, summaryRetryAt: retryAt,
@@ -107,13 +120,43 @@ async function createDueTeachingSummaries(now = new Date()) {
   }
 }
 
+// Older plans with only a topic did not create a journal. Never resync or
+// delete existing journals while filling these gaps.
+async function restoreTopicSessions() {
+  const plans = await WeeklyTeachingPlan.find({
+    updatedBy: { $ne: null },
+    entries: { $elemMatch: { lesson: null, exam: null, topic: /\S/, isHoliday: { $ne: true } } },
+  }).lean();
+  for (const plan of plans) {
+    for (const entry of plan.entries) {
+      if (entry.isHoliday || entry.lesson || entry.exam || !entry.topic?.trim()) continue;
+      const weeklyPlanKey = [plan.weekStart, entry.class, entry.date, entry.startTime].join(':');
+      const slot = { class: entry.class, date: new Date(entry.date), startTime: entry.startTime };
+      await TeachingSession.updateOne(
+        { $or: [{ weeklyPlanKey }, slot] },
+        { $setOnInsert: {
+          ...slot, weeklyPlanKey, endTime: entry.endTime, planningNote: entry.note || '',
+          createdBy: plan.updatedBy, status: 'planned', createdAt: new Date(), updatedAt: new Date(),
+        } },
+        { upsert: true, timestamps: false }
+      );
+    }
+  }
+}
+
 function startTeachingSummaryWorker() {
+  let restored = false;
   let completing = false;
   async function complete() {
     if (completing) return;
     completing = true;
     try {
       await completeEndedSessions();
+      if (!restored) {
+        await restoreTopicSessions();
+        restored = true;
+        await completeEndedSessions();
+      }
     } catch (error) {
       console.error('[Teaching sessions] Completion failed:', error.message);
     } finally {
@@ -140,4 +183,4 @@ function startTeachingSummaryWorker() {
   void tick();
 }
 
-module.exports = { startTeachingSummaryWorker, createDueTeachingSummaries, dueSummaryFilter, completeEndedSessions };
+module.exports = { startTeachingSummaryWorker, createDueTeachingSummaries, dueSummaryFilter, completeEndedSessions, restoreTopicSessions };

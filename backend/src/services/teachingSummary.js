@@ -40,7 +40,9 @@ async function generateGeminiContent(prompt) {
     try {
       const model = genAI.getGenerativeModel({ model: modelName }, { timeout: 20000 });
       const result = await model.generateContent(prompt);
-      return result.response.text().trim();
+      const body = shortLessonSummary(result.response.text());
+      if (!body || body.length > 450 || hasMathSyntax(body)) throw new Error('Gemini chưa trả về tóm tắt hợp lệ');
+      return body;
     } catch (error) {
       lastError = error;
       console.warn(`[Teaching summary Gemini] ${modelName} failed: ${error.message}`);
@@ -91,15 +93,17 @@ Yêu cầu:
 
   if (process.env.GEMINI_API_KEY || !allowFallback) {
     try {
-      const body = shortLessonSummary(await generateGeminiContent(prompt));
-      if (!body || body.length > 450 || hasMathSyntax(body)) throw new Error('Gemini chưa trả về tóm tắt hợp lệ');
+      const body = await generateGeminiContent(prompt);
       return { summary: formatSummary(body), source: 'gemini' };
     } catch (error) {
       if (!allowFallback) throw error;
       console.warn(`[Teaching summary Gemini] fallback used: ${error.message}`);
     }
   }
-  const body = lessonSummaryFallback(lesson.content, plainTopic(lesson.title));
+  const topic = plainTopic(planningTopic, '');
+  const body = topic
+    ? `Lớp đã học theo kế hoạch: ${topic.replace(/[.!?]+$/, '')}.`
+    : lessonSummaryFallback(lesson.content, plainTopic(lesson.title));
   return { summary: formatSummary(body), source: 'fallback' };
 }
 

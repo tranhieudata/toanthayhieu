@@ -10,6 +10,9 @@ import GardenLeaderboard from '../components/GardenLeaderboard';
 import GardenArtwork from '../components/GardenArtwork';
 import ArenaPractice from '../components/ArenaPractice';
 import ChallengeManagement from '../components/ChallengeManagement';
+import FarmGame from '../components/FarmGame';
+import CaroGame from '../components/CaroGame';
+import { IoGameControllerOutline } from 'react-icons/io5';
 import MathArena from '../components/MathArena';
 import CommunityWall from '../components/CommunityWall';
 import StoryUpload from '../components/StoryUpload';
@@ -372,6 +375,17 @@ function StudentChallenges() {
   </div>;
 }
 
+function CommunityGames({ params }) {
+  const farm = params.get('game') === 'farm';
+  const { user } = useAuth();
+  return <>
+    <nav className="community-games" aria-label="Chọn trò chơi">
+      <Link to="?tab=game" aria-current={!farm ? 'page' : undefined}><FiGrid/> Cờ caro</Link>
+      <Link to="?tab=game&game=farm" aria-current={farm ? 'page' : undefined}><FiSun/> Nông trại</Link>
+    </nav>
+    {farm ? <FarmGame key={user._id} /> : <CaroGame inviter={params.get('inviter')} />}
+  </>;
+}
 function CommunityContent() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -380,13 +394,13 @@ function CommunityContent() {
   const unreadMessages = inbox.reduce((total, conversation) => total + conversation.count, 0);
   useEffect(() => { api.get('/community/policy').then(r => setPolicy(r.data)).catch(() => {}); }, [revision]);
   const tab = params.get('tab') || (params.has('friends') ? 'friends' : 'feed');
-  const tabs = [['feed', FiGrid, 'Khoảnh khắc'], ['chat', FiMessageCircle, 'Trò chuyện'], ['garden', FiSun, 'Vườn của tôi'], ['challenges', FiAward, 'Thử thách'], ['arena', FiZap, 'Đấu trường'], ['practice', FiAward, 'Tự luyện']];
+  const tabs = [['feed', FiGrid, 'Khoảnh khắc'], ['chat', FiMessageCircle, 'Trò chuyện'], ['garden', FiSun, 'Vườn của tôi'], ['challenges', FiAward, 'Thử thách'], ['arena', FiZap, 'Đấu trường'], ['practice', FiAward, 'Tự luyện'], ['game', IoGameControllerOutline, 'Game']];
   return <div className="community-locket"><Navbar /><main className={`locket-main ${tab === 'feed' ? 'is-feed' : ''}`}>
-    <div className="locket-page-heading"><div><p>BẠN BÈ Ở ĐÂY. NIỀM VUI Ở ĐÂY.</p><h1>{tab === 'friends' ? 'Kết nối những người bạn.' : tab === 'chat' ? 'Một lời nhắn, thêm gần nhau.' : tab === 'garden' ? 'Lớn lên từng chút một.' : tab === 'practice' ? 'Tự luyện, vững kiến thức.' : tab === 'arena' ? 'Sẵn sàng bứt phá cùng Toán?' : tab === 'challenges' ? 'Cùng nhau thử sức nhé.' : 'Những điều nhỏ, thật đáng nhớ.'}</h1></div><button className="locket-friends-shortcut" aria-label={`Bạn bè${friendships.incoming.length ? `, ${friendships.incoming.length} lời mời mới` : ''}`} onClick={() => setParams({ tab: 'friends' })}><FiUsers /> Bạn bè{friendships.incoming.length > 0 && <span className="locket-invitation-count">{friendships.incoming.length}</span>}</button></div>
+    <div className="locket-page-heading"><div><p>BẠN BÈ Ở ĐÂY. NIỀM VUI Ở ĐÂY.</p><h1>{tab === 'friends' ? 'Kết nối những người bạn.' : tab === 'chat' ? 'Một lời nhắn, thêm gần nhau.' : tab === 'garden' ? 'Lớn lên từng chút một.' : tab === 'practice' ? 'Tự luyện, vững kiến thức.' : tab === 'arena' ? 'Sẵn sàng bứt phá cùng Toán?' : tab === 'challenges' ? 'Cùng nhau thử sức nhé.' : tab === 'game' ? 'Cùng chơi một ván nhé!' : 'Những điều nhỏ, thật đáng nhớ.'}</h1></div><button className="locket-friends-shortcut" aria-label={`Bạn bè${friendships.incoming.length ? `, ${friendships.incoming.length} lời mời mới` : ''}`} onClick={() => setParams({ tab: 'friends' })}><FiUsers /> Bạn bè{friendships.incoming.length > 0 && <span className="locket-invitation-count">{friendships.incoming.length}</span>}</button></div>
     {tab !== 'friends' && <FriendRequestNotice />}
     {policy?.curfewEnabled && <div className={`locket-curfew ${policy.inCurfew ? 'is-curfew' : ''}`}><span>☾</span><p>{policy.inCurfew ? 'Đến giờ nghỉ rồi. Hẹn bạn ngày mai nhé!' : 'Học vui, ngủ ngon.'}<small>Giờ nghỉ {policy.curfewStart}–{policy.curfewEnd} · Giờ Việt Nam{policy.inCurfew ? ' · Tạm dừng đăng bài, bình luận và chat' : ''}</small></p></div>}
     <nav aria-label="Mạng xã hội học tập" className="locket-navigation">{tabs.map(([key, Icon, label]) => <button key={key} aria-label={key === 'chat' && unreadMessages > 0 ? `${label}, ${unreadMessages} tin nhắn chưa đọc` : label} aria-current={tab === key ? 'page' : undefined} className={`locket-nav-item ${tab === key ? 'is-active' : ''}`} onClick={() => setParams(key === 'feed' ? {} : { tab: key })}><span className="locket-nav-icon"><Icon />{key === 'chat' && unreadMessages > 0 && <span className="locket-unread-badge" aria-hidden="true">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}</span><span>{label}</span></button>)}</nav>
-    {tab === 'friends' ? <FriendsPage /> : tab === 'feed' ? <Feed params={params} setParams={setParams} /> : tab === 'chat' ? <Chat params={params} setParams={setParams} policy={policy} /> : tab === 'garden' ? <Garden /> : tab === 'challenges' ? <Challenges /> : tab === 'practice' ? <ArenaPractice /> : tab === 'arena' ? <MathArena /> : <p>Tab không hợp lệ.</p>}
+    {tab === 'friends' ? <FriendsPage /> : tab === 'feed' ? <Feed params={params} setParams={setParams} /> : tab === 'chat' ? <Chat params={params} setParams={setParams} policy={policy} /> : tab === 'garden' ? <Garden /> : tab === 'challenges' ? <Challenges /> : tab === 'practice' ? <ArenaPractice /> : tab === 'arena' ? <MathArena /> : tab === 'game' ? <CommunityGames params={params} /> : <p>Tab không hợp lệ.</p>}
   </main></div>;
 }
 

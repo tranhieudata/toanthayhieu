@@ -1,0 +1,41 @@
+.caro { display:grid; grid-template-columns:minmax(280px, 2fr) minmax(0, 3fr); gap:22px; align-items:start; }
+.caro-menu,.caro-table { min-width:0; border:1px solid var(--locket-border); border-radius:24px; background:var(--locket-surface); padding:22px; box-shadow:0 8px 28px #13254009; }
+.caro-menu { display:grid; gap:14px; grid-template-columns:minmax(0,1fr); }
+.caro-title,.caro-title span,.caro-actions,.caro-players,.caro-players span,.caro-status,.caro-menu button { display:flex; align-items:center; gap:8px; }
+.caro-title h2 { font-size:26px; font-weight:850; }
+.caro-title span { background:#fff5c3; padding:10px; border-radius:14px; gap:1px; font-size:21px; transform:rotate(-5deg); }
+.caro-menu p,.caro-status small { color:var(--locket-muted); font-size:14px; line-height:1.55; }
+.caro-menu h3 { font-size:14px; font-weight:750; margin-top:6px; }
+.caro-menu button,.caro-menu select { justify-content:center; border-radius:13px; border:1px solid var(--locket-border); font-size:14px; font-weight:650; padding:11px 8px; background:var(--locket-bg); color:inherit; overflow-wrap:anywhere; }
+.caro-menu button:hover:not(:disabled) { border-color:#dbad17; }
+.caro-menu button[aria-pressed=true],.caro-menu button.primary { background:var(--locket-yellow); border-color:#ecbd16; color:#262211; }
+.caro-modes,.caro-levels { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.caro-modes button { flex-direction:column; position:relative; }
+.caro-modes svg { font-size:22px; }
+.caro-modes b { position:absolute; right:2px; top:2px; padding:0 6px; background:#b52b40; color:white; border-radius:20px; }
+.caro-levels { grid-template-columns:1fr 1.6fr 1fr; }
+.caro-actions > * { flex:1; min-width:0; }
+.caro-rooms { display:grid; gap:6px; max-height:180px; overflow:auto; }
+.caro-players,.caro-status { justify-content:space-between; flex-wrap:wrap; }
+.caro-players span { font-weight:700; font-size:14px; overflow-wrap:anywhere; border-radius:12px; padding:7px 10px; border:1px solid transparent; }
+.caro-players svg { flex-shrink:0; font-size:20px; }
+.caro-players .current { background:#fff5c3; color:#262211; border-color:#f0ca49; }
+.caro-x { color:#245ed0; }
+.caro-o { color:#d74648; }
+.caro-board { display:grid; margin:14px 0; gap:1px; background:#ccd6e1; border:1px solid #ccd6e1; border-radius:12px; overflow:hidden; }
+.caro-board button { background:#fffefa; aspect-ratio:1; display:grid; place-items:center; min-width:0; padding:0; touch-action:manipulation; }
+.caro-board button:disabled { opacity:1; cursor:default; }
+.caro-board svg { width:74%; height:74%; }
+.caro-board button.last { background:#ffedaa; box-shadow:inset 0 0 0 2px #e9b01b; }
+.caro-board button.winning { background:#a2f3cc; }
+.caro-board button:focus-visible { outline-offset:-3px; }
+@media (hover:hover) { .caro-board button:enabled:hover { background:#e1ecff; } }
+@media (max-width:800px) {
+  .caro { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .caro-menu,.caro-table { padding:12px; border-radius:18px; gap:9px; }
+  .caro-menu h3 { display:none; }
+  .caro-menu button { font-size:12px; padding:9px 3px; }
+  .caro-modes button { gap:4px; }
+  .caro-players span { font-size:12px; padding:5px; }
+  .caro-board { margin:9px 0; }
+}

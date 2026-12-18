@@ -63,4 +63,4 @@ async function resolveWeeklyPlanLessons(entries) {
   });
 }
 
-module.exports = { resolveWeeklyPlanLessons, findWeeklyPlanEntry, findClassTeachingPlans };
+module.exports = { planDateKeys, resolveWeeklyPlanLessons, findWeeklyPlanEntry, findClassTeachingPlans };

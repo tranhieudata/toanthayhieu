@@ -142,7 +142,10 @@ export default function AdminTeachingSessions() {
   const selectedExam = planner?.exam;
   const selectedSlot = planner?.calendarEntry;
   const activeStartTime = sessionStartTime || selectedSlot?.startTime || '';
-  const canEditSession = Boolean((selectedLessonId || (selectedExam && currentSession?._id)) && !loadingPlanner && loadedClassId === selectedClassId);
+  const hasContent = Boolean(!selectedSlot?.isHoliday && (selectedLessonId || selectedExam || selectedSlot?.topic?.trim()));
+  const canEditSession = Boolean(!selectedSlot?.isHoliday && (hasContent || currentSession?._id || selectedSlot?.startTime)
+    && !loadingPlanner && loadedClassId === selectedClassId);
+  const statusChanged = form.status !== (currentSession?.status || 'planned');
 
   const journalDays = useMemo(() => {
     const groups = new Map();
@@ -274,9 +277,10 @@ export default function AdminTeachingSessions() {
     return () => { ++plannerRequestRef.current; };
   }, [loadedClassId, selectedClassId, sessionDate, sessionStartTime, journalSessionId, routeKey]);
 
-  const needsSummary = selectedLessonId && !currentSession?.summary?.trim()
+  const needsSummary = hasContent && !currentSession?.summary?.trim()
     && ['planned', 'completed', 'partial'].includes(currentSession?.status);
-  const refreshSessionId = currentSession?.weeklyPlanKey && (currentSession.status === 'planned' || needsSummary)
+  const refreshSessionId = currentSession?.holdCompletion ? null : (currentSession?.weeklyPlanKey && currentSession.status === 'planned') ||
+    (needsSummary && (currentSession.weeklyPlanKey || currentSession.status !== 'planned'))
     ? currentSession._id : null;
   const summaryEndTime = currentSession?.endTime;
 
@@ -309,6 +313,7 @@ export default function AdminTeachingSessions() {
       }
     }
 
+    void refreshSession();
     const timer = window.setInterval(refreshSession, 30000);
     document.addEventListener('visibilitychange', refreshSession);
     return () => {
@@ -334,13 +339,14 @@ export default function AdminTeachingSessions() {
   };
 
   const generateSummaryWithGemini = async () => {
-    if (!canEditSession || !selectedLessonId) return;
+    if (!canEditSession) return;
     const requestId = plannerRequestRef.current;
     setGeneratingSummary(true);
     try {
       const { data } = await api.post('/teaching-sessions/parent-summary', {
         classId: selectedClassId,
         lessonId: selectedLessonId,
+        examId: selectedExam?._id,
         date: sessionDate,
         startTime: selectedSlot?.startTime || currentSession?.startTime || sessionStartTime,
         homeworkLinks: planner.homeworks.map(parentShareUrl).filter(Boolean),
@@ -366,36 +372,41 @@ export default function AdminTeachingSessions() {
     }
   };
 
-  const saveSession = async () => {
-    if (!canEditSession) return;
+  const saveSession = async (statusOnly = false) => {
+    if (!canEditSession || saving) return;
 
     const requestId = plannerRequestRef.current;
     setSaving(true);
     try {
       const journal = {
-        status: form.status,
+        ...(!currentSession || statusChanged ? { status: form.status } : {}),
         ...(!currentSession || form.summary !== (currentSession.summary || '') ? { summary: form.summary } : {}),
         teacherNote: form.teacherNote,
       };
-      const payload = selectedExam ? journal : {
+      const payload = !selectedLessonId && currentSession ? journal : {
+        plannedExam: selectedExam?._id,
         class: selectedClassId,
         date: sessionDate,
         startTime: currentSession?.startTime || selectedSlot?.startTime || sessionStartTime,
         endTime: currentSession?.endTime || selectedSlot?.endTime || '',
         plannedLesson: selectedSlot?.lesson || getSessionLessonId(currentSession) || selectedLessonId,
-        actualLesson: selectedLessonId,
+        actualLesson: selectedLessonId || undefined,
         ...journal,
         homeworks: (planner?.homeworks || []).map((homework) => homework._id),
         printablePdfs: [],
       };
       const { data } = currentSession?._id
-        ? await api.put(`/teaching-sessions/${currentSession._id}`, payload)
+        ? await api.put(`/teaching-sessions/${currentSession._id}`, statusOnly ? { status: form.status } : payload)
         : await api.post('/teaching-sessions', payload);
       if (requestId !== plannerRequestRef.current) return;
       setCurrentSession(data || null);
-      setForm(prev => prev.summary === form.summary ? { ...prev, summary: data?.summary || '' } : prev);
+      setForm(prev => ({
+        ...prev,
+        status: data.status,
+        summary: prev.summary === (statusOnly ? currentSession?.summary || '' : form.summary) ? data.summary || '' : prev.summary,
+      }));
       setSessions((prev) => upsertSession(prev, data));
-      toast.success('Đã lưu buổi dạy');
+      toast.success(statusOnly ? 'Đã lưu trạng thái buổi dạy' : 'Đã lưu buổi dạy');
       await loadSessions();
     } catch (err) {
       if (requestId === plannerRequestRef.current) toast.error(err.response?.data?.message || 'Không lưu được buổi dạy');
@@ -449,7 +460,7 @@ export default function AdminTeachingSessions() {
                 <LessonAssignments key={selectedLessonId} lessonId={selectedLessonId} classId={selectedClassId} onOpenExam={openExamPrintLink} />
               </>
             ) : selectedExam ? <button type="button" className="block text-left text-blue-700 hover:underline" onClick={() => openExamPrintLink(selectedExam._id)}>{selectedExam.title}</button>
-              : <p className="text-gray-500">Chưa có bài học cho buổi này.</p>}
+              : <p className="text-gray-500">{selectedSlot?.topic || 'Chưa có bài học cho buổi này.'}</p>}
         </TeachingDatePicker>
         {availableSlots.length > 1 && <div>
           <label htmlFor="teaching-slot" className="mb-1 block text-xs font-medium text-gray-500">Giờ dạy</label>
@@ -482,15 +493,26 @@ export default function AdminTeachingSessions() {
 
             <div>
               <label htmlFor="teaching-status" className="mb-1 block text-xs font-medium text-gray-500">Trạng thái thực tế</label>
-              <select id="teaching-status" className="input-field max-w-xs" disabled={!canEditSession} value={form.status} onChange={(event) => setForm((prev) => ({ ...prev, status: event.target.value }))}>
-                {statusOptions.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <select id="teaching-status" className="input-field max-w-xs" disabled={!canEditSession || saving} value={form.status} onChange={(event) => setForm((prev) => ({ ...prev, status: event.target.value }))}>
+                  {statusOptions.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
+                </select>
+                <button type="button" className="btn-primary flex items-center gap-2" disabled={!canEditSession || saving || !statusChanged}
+                  onClick={() => saveSession(Boolean(currentSession?._id))}>
+                  <FiSave /> {currentSession?._id ? 'Lưu trạng thái' : 'Lưu buổi dạy'}
+                </button>
+              </div>
+              {canEditSession && <p className="mt-1 text-xs text-gray-500" role="status">
+                {statusChanged ? 'Trạng thái chưa được lưu.'
+                  : currentSession?.holdCompletion ? 'Đã đặt lại về Dự kiến. Hãy cập nhật thủ công khi dạy xong.'
+                  : 'Bạn có thể đổi trạng thái và lưu ngay tại đây.'}
+              </p>}
             </div>
 
             <div className="mt-4">
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="teaching-summary" className="block text-xs font-medium text-gray-500">Tóm tắt buổi học gửi phụ huynh</label>
-                {selectedLessonId && <button
+                {hasContent && <button
                   type="button"
                   onClick={generateSummaryWithGemini}
                   disabled={generatingSummary || !canEditSession}
@@ -507,6 +529,15 @@ export default function AdminTeachingSessions() {
                   <FiCopy size={14} /> Copy nội dung
                 </button>
               </div>
+              {!loadingPlanner && !form.summary?.trim() && (
+                <p role="status" className="mb-2 text-xs text-gray-500">
+                  {!sessionDate ? 'Chọn ngày dạy để xem tóm tắt.'
+                    : selectedSlot?.isHoliday ? 'Buổi nghỉ không có tóm tắt.'
+                    : !hasContent ? 'Chọn bài học hoặc đề trong kế hoạch tuần để dùng Gemini.'
+                    : refreshSessionId && summaryEndTime ? `Tóm tắt sẽ tự cập nhật sau ${summaryEndTime}. Bạn cũng có thể tạo ngay bằng Gemini.`
+                    : 'Bấm Tóm tắt bằng Gemini để tạo nội dung, sau đó lưu buổi dạy.'}
+                </p>
+              )}
               <textarea
                 id="teaching-summary"
                 disabled={!canEditSession}
@@ -612,7 +643,7 @@ export default function AdminTeachingSessions() {
       </div>
 
       <div className="flex justify-end border-t border-gray-200 pt-5">
-        <button type="button" onClick={saveSession} disabled={saving || !canEditSession} className="btn-primary flex items-center justify-center gap-2">
+        <button type="button" onClick={() => saveSession()} disabled={saving || !canEditSession} className="btn-primary flex items-center justify-center gap-2">
           <FiSave /> {saving ? 'Đang lưu...' : 'Lưu buổi dạy'}
         </button>
       </div>

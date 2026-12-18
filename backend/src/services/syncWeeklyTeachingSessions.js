@@ -8,11 +8,11 @@ async function syncWeeklyTeachingSessions(weekStart, entries, userId) {
   const existing = await TeachingSession.find({ date: { $gte: from, $lt: until } });
   const claimed = new Set();
   const selectedKeys = [];
-  for (const entry of entries.filter(item => (item.lesson || item.exam) && !item.isHoliday)) {
+  for (const entry of entries.filter(item => (item.lesson || item.exam || item.topic?.trim()) && !item.isHoliday)) {
     const key = `${weekStart}:${entry.class}:${entry.date}:${entry.startTime}`;
     selectedKeys.push(key);
     const current = existing.find(item => item.weeklyPlanKey === key)
-      || existing.find(item => !item.weeklyPlanKey && !claimed.has(idOf(item))
+      || existing.find(item => (entry.lesson || entry.exam) && !item.weeklyPlanKey && !claimed.has(idOf(item))
         && idOf(item.class) === idOf(entry.class)
         && new Date(item.date).toISOString().slice(0, 10) === entry.date
         && (entry.exam ? idOf(item.plannedExam) === idOf(entry.exam) : idOf(item.actualLesson || item.plannedLesson) === idOf(entry.lesson))
