@@ -1,0 +1,35 @@
+.grade-cover { --cover: #475569; position: relative; display: block; overflow: hidden; color: #fff; background-color: var(--cover);
+  background-image: linear-gradient(#ffffff1f 1px, transparent 1px), linear-gradient(90deg, #ffffff1f 1px, transparent 1px);
+  background-size: 18px 18px; background-position: -1px -1px; }
+.grade-cover[data-grade='6'] { --cover: #0369a1; }
+.grade-cover[data-grade='7'] { --cover: #0f766e; }
+.grade-cover[data-grade='8'] { --cover: #4d7c0f; }
+.grade-cover[data-grade='9'] { --cover: #b45309; }
+.grade-cover[data-grade='10'] { --cover: #be123c; }
+.grade-cover[data-grade='11'] { --cover: #7e22ce; }
+.grade-cover[data-grade='12'] { --cover: #4338ca; }
+.grade-cover-number { position: absolute; right: 16px; bottom: 10px; font-size: 80px; line-height: .8; font-weight: 800; letter-spacing: -3px; font-variant-numeric: tabular-nums; }
+.grade-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.grade-card { transition: transform .18s ease, box-shadow .18s ease; }
+.grade-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px #0f172a59; }
+
+.lesson-row { transition: background-color .15s ease, opacity .15s ease; }
+.lesson-row.is-drop-target { box-shadow: inset 0 2px 0 #2563eb; }
+.lesson-section { transition: border-color .15s ease, box-shadow .15s ease; }
+.lesson-section.is-drop-target { border-color: #2563eb; box-shadow: 0 0 0 2px #2563eb40; }
+
+.selection-bar { animation: selection-bar-in .18s ease-out; }
+@keyframes selection-bar-in { from { opacity: 0; transform: translateY(12px); } }
+
+.content-skeleton { border-radius: 8px; background: var(--theme-raised); animation: content-pulse 1.4s ease-in-out infinite; }
+@keyframes content-pulse { 50% { opacity: .5; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .grade-card, .lesson-row, .lesson-section { transition: none; }
+  .grade-card:hover { transform: none; }
+  .selection-bar, .content-skeleton { animation: none; }
+}
+
+.grade-cover.is-small { background-size: 10px 10px; }
+.grade-cover.is-small .grade-cover-number { right: 8px; bottom: 7px; font-size: 32px; letter-spacing: -1px; }

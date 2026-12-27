@@ -6,6 +6,7 @@ const {
   getTeachingSessions,
   getTeachingSessionById,
   getTeachingPlanner,
+  getLessonProgress,
   generateParentSummary,
   createTeachingSession,
   updateTeachingSession,
@@ -13,6 +14,7 @@ const {
 } = require('../controllers/teachingSessionController');
 
 router.get('/planner', protect, adminOnly, getTeachingPlanner);
+router.get('/lesson-progress', protect, adminOnly, getLessonProgress);
 router.get('/week-plan', protect, adminOnly, getWeeklyTeachingPlan);
 router.put('/week-plan', protect, adminOnly, saveWeeklyTeachingPlan);
 router.post('/parent-summary', protect, adminOnly, generateParentSummary);

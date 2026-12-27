@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { lessonSections } from '../src/utils/lessonSections.js';
 import {
-  addDays, classPlanGroups, classTeachingCalendar, classWeekPlanEntries, planLessonAutoOpenAt,
+  addDays, entryLessonIds, normalizeSearch, withPlanLessons, classPlanGroups, classTeachingCalendar, classWeekPlanEntries, planLessonAutoOpenAt,
   teachingDayStatuses, teachingSessionLink, upcomingPlannedLessons, weekStartFor, weekEntries,
 } from '../src/utils/weeklyTeachingPlan.js';
 
@@ -113,4 +114,25 @@ test('calendar links preserve the exact class, date, lesson and time for each sl
   }
   const empty = new URL(teachingSessionLink({ ...first, lesson: null }), 'http://localhost');
   assert.equal(empty.searchParams.has('lessonId'), false);
+});
+
+test('a slot can hold several lessons and each one can be scheduled', () => {
+  const titles = { a: 'Bài A', b: 'Bài B' };
+  const entry = { class: 'class', date: '2026-12-10', startTime: '18:00', exam: 'exam', note: 'Ghi chú' };
+  const planned = withPlanLessons(entry, ['a', 'b'], id => titles[id]);
+  assert.equal(planned.lesson, 'a');
+  assert.deepEqual(planned.extraLessons, ['b']);
+  assert.equal(planned.exam, null);
+  assert.equal(planned.topic, 'Bài A + Bài B');
+  assert.equal(planned.note, 'Ghi chú');
+  assert.deepEqual(entryLessonIds(planned), ['a', 'b']);
+  assert.deepEqual(upcomingPlannedLessons([planned], new Date('2026-12-10T00:00:00Z')).map(item => item.lesson), ['a', 'b']);
+  assert.equal(withPlanLessons(planned, []).lesson, null);
+  assert.equal(normalizeSearch(' Đường Tròn '), 'duong tron');
+});
+
+test('lessons are always split into algebra and geometry', () => {
+  const sections = lessonSections([{ _id: 1 }, { _id: 2, section: 'geometry' }, { _id: 3, section: 'algebra' }]);
+  assert.deepEqual(sections.map(section => [section.label, section.lessons.map(lesson => lesson._id)]), [['Đại số', [1, 3]], ['Hình học', [2]]]);
+  assert.equal(lessonSections([]).length, 2);
 });

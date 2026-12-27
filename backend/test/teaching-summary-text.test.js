@@ -83,7 +83,7 @@ test('automatic summaries use the local end time and save the plan-based Gemini 
   t.mock.method(Lesson, 'findById', () => lookup({ title: planned.topic, content: 'Hệ thức giữa nghiệm và hệ số' }));
   t.mock.method(Class, 'findById', () => lookup({ name: 'Lớp 9' }));
   t.mock.method(Homework, 'find', filter => {
-    assert.deepEqual(filter, { class: 'class', lesson: 'lesson' });
+    assert.deepEqual(filter, { class: 'class', lesson: { $in: ['lesson'] } });
     return { ...lookup([{ printShareToken: 'weekly' }, { printShareToken: 'disabled', printShareEnabled: false }]), sort() { return this; } };
   });
   const summary = 'Lớp ôn định lý Vi-et và luyện tìm hai số khi biết tổng và tích.';

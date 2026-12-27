@@ -157,7 +157,7 @@ export default function AdminHomework() {
   useEffect(() => {
     loadHomeworks();
     api.get('/classes').then(r => setClasses(r.data || [])).catch(() => {});
-    api.get('/lessons').then(r => setLessons(r.data || [])).catch(() => {});
+    api.get('/lessons', { params: { summary: true } }).then(r => setLessons(r.data || [])).catch(() => {});
     api.get('/exams', { params: { isTemplate: 'true' } }).then(r => setExamBank(r.data || [])).catch(() => {});
   }, []);
 

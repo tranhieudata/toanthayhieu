@@ -244,7 +244,7 @@ export default function AdminExamComposer({ onSaved }) {
       })
       .catch(() => {});
     api.get('/classes').then(r => setClasses(r.data || [])).catch(() => {});
-    api.get('/lessons').then(r => setLessons(r.data || [])).catch(() => {});
+    api.get('/lessons', { params: { summary: true } }).then(r => setLessons(r.data || [])).catch(() => {});
     api.get('/levels').then(r => setClassLevels(r.data || [])).catch(() => {});
   }, []);
 

@@ -6,6 +6,7 @@ const Exam = require('../models/Exam');
 const Course = require('../models/Course');
 const { syncWeeklyTeachingSessions } = require('../services/syncWeeklyTeachingSessions');
 const { resolveWeeklyPlanLessons } = require('../services/weeklyPlanLessons');
+const { lessonIdsOf, lessonTitles } = require('../services/sessionLessons');
 
 function validateWeekStart(value) {
   const date = new Date(`${value}T00:00:00Z`);
@@ -33,8 +34,22 @@ function validateEntries(weekStart, entries) {
     if (entry.lesson && entry.exam) throw new Error('Mỗi buổi chỉ được chọn một bài học hoặc một đề');
     if (entry.isHoliday != null && typeof entry.isHoliday !== 'boolean') throw new Error('Trạng thái nghỉ không hợp lệ');
     if (entry.isHoliday && (entry.lesson || entry.exam)) throw new Error('Buổi nghỉ không được chọn bài học hoặc đề');
-    return { class: entry.class, date: entry.date, startTime: entry.startTime, endTime: entry.endTime, lesson: entry.lesson || null, exam: entry.exam || null, isHoliday: entry.isHoliday === true, topic: entry.isHoliday ? '' : (entry.topic || '').trim(), note: (entry.note || '').trim() };
+    const extras = entry.extraLessons ?? [];
+    if (!Array.isArray(extras) || extras.length > 19 || !extras.every(id => typeof id === 'string' && mongoose.isValidObjectId(id))) throw new Error('Danh sách bài dự kiến không hợp lệ (tối đa 20 bài mỗi buổi)');
+    if (extras.length && !entry.lesson) throw new Error('Bài học thêm phải đi kèm bài học chính');
+    const extraLessons = [...new Set(extras)].filter(id => id !== String(entry.lesson));
+    return { class: entry.class, date: entry.date, startTime: entry.startTime, endTime: entry.endTime, lesson: entry.lesson || null, extraLessons, exam: entry.exam || null, isHoliday: entry.isHoliday === true, topic: entry.isHoliday ? '' : (entry.topic || '').trim(), note: (entry.note || '').trim() };
   });
+}
+
+// `topic` joins every title, so slots with several lessons also need each one.
+async function withLessonTitles(entries) {
+  const multiple = entries.filter(entry => entry.extraLessons?.length);
+  if (!multiple.length) return entries;
+  const lessons = await Lesson.find({ _id: { $in: multiple.flatMap(lessonIdsOf) } }).select('title');
+  const titles = new Map(lessons.map(lesson => [String(lesson._id), lesson.title]));
+  return entries.map(entry => entry.extraLessons?.length
+    ? { ...entry, lessonTitles: Object.fromEntries(lessonIdsOf(entry).map(id => [id, titles.get(id) || ''])) } : entry);
 }
 
 const getWeeklyTeachingPlan = async (req, res) => {
@@ -43,7 +58,8 @@ const getWeeklyTeachingPlan = async (req, res) => {
     const plan = await WeeklyTeachingPlan.findOne({ weekStart: req.query.weekStart });
     if (!plan) return res.json({ weekStart: req.query.weekStart, entries: [] });
     const obj = plan.toObject ? plan.toObject() : plan;
-    res.json({ ...obj, entries: await resolveWeeklyPlanLessons(obj.entries || []) });
+    const entries = await resolveWeeklyPlanLessons(obj.entries || []);
+    res.json({ ...obj, entries: await withLessonTitles(entries) });
   } catch (err) { res.status(400).json({ message: err.message }); }
 };
 
@@ -53,7 +69,7 @@ const saveWeeklyTeachingPlan = async (req, res) => {
     const normalized = await resolveWeeklyPlanLessons(validateEntries(weekStart, entries));
     const selected = normalized.filter(entry => entry.lesson || entry.exam);
     if (selected.length) {
-      const lessonIds = selected.flatMap(entry => entry.lesson ? [entry.lesson] : []);
+      const lessonIds = selected.flatMap(entry => lessonIdsOf(entry));
       const examIds = selected.flatMap(entry => entry.exam ? [entry.exam] : []);
       const [classes, lessons, exams, courses] = await Promise.all([
         Class.find({ _id: { $in: [...new Set(selected.map(entry => entry.class))] } }).select('courses'),
@@ -76,11 +92,11 @@ const saveWeeklyTeachingPlan = async (req, res) => {
           entry.topic = exam.title.slice(0, 500);
           continue;
         }
-        const lesson = lessonMap.get(String(entry.lesson));
-        if (!lesson || !classCourses.includes(String(lesson.course?._id || lesson.course))) {
+        const planned = lessonIdsOf(entry).map(id => lessonMap.get(id));
+        if (!planned.every(lesson => lesson && classCourses.includes(String(lesson.course?._id || lesson.course)))) {
           throw new Error('Bài dự kiến phải thuộc khóa học có trong lớp đó');
         }
-        entry.topic = lesson.title.slice(0, 500);
+        entry.topic = lessonTitles(planned).slice(0, 500);
       }
     }
     const plan = await WeeklyTeachingPlan.findOneAndUpdate({ weekStart }, { $set: { entries: normalized, updatedBy: req.user._id } }, { upsert: true, new: true, runValidators: true });
@@ -89,7 +105,8 @@ const saveWeeklyTeachingPlan = async (req, res) => {
     } catch (err) {
       return res.status(500).json({ message: 'Kế hoạch đã lưu nhưng chưa đồng bộ được Buổi dạy. Vui lòng bấm lưu lại.', detail: err.message });
     }
-    res.json(plan);
+    const saved = plan.toObject ? plan.toObject() : plan;
+    res.json({ ...saved, entries: await withLessonTitles(saved.entries) });
   } catch (err) { res.status(400).json({ message: err.message }); }
 };
 

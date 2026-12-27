@@ -23,6 +23,7 @@ const teachingSessionSchema = new mongoose.Schema(
     plannedLesson: { type: mongoose.Schema.Types.ObjectId, ref: 'Lesson' },
     plannedExam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam' },
     actualLesson: { type: mongoose.Schema.Types.ObjectId, ref: 'Lesson' },
+    extraLessons: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Lesson' }],
     previousSession: { type: mongoose.Schema.Types.ObjectId, ref: 'TeachingSession' },
     status: {
       type: String,

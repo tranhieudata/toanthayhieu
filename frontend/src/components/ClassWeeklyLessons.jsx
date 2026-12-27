@@ -4,7 +4,7 @@ import { FiCalendar, FiChevronLeft, FiChevronRight, FiToggleLeft, FiToggleRight 
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import {
-  addDays, classWeekPlanEntries, entryKey, planLessonAutoOpenAt, teachingSessionLink, upcomingPlannedLessons, weekStartFor,
+  addDays, classWeekPlanEntries, entryKey, entryLessonIds, planLessonAutoOpenAt, teachingSessionLink, upcomingPlannedLessons, weekStartFor,
 } from '../utils/weeklyTeachingPlan';
 
 const dayFormat = new Intl.DateTimeFormat('vi-VN', {
@@ -142,10 +142,7 @@ export default function ClassWeeklyLessons({ classroom, onVisibilityChange }) {
               </div>}
               <ul className="divide-y">
                 {entries.map(entry => {
-                  const lessonId = entry.lesson;
-                  const setting = settings.get(lessonId) || emptySetting;
-                  const open = isLessonOpen(setting);
-                  const autoOpenValue = drafts[lessonId] ?? scheduleInputValue(setting.autoOpenAt || planLessonAutoOpenAt(entry));
+                  const lessonIds = entryLessonIds(entry);
                   return (
                     <li key={entryKey(entry)} className="grid gap-3 px-4 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
                       <div className="min-w-0">
@@ -154,9 +151,15 @@ export default function ClassWeeklyLessons({ classroom, onVisibilityChange }) {
                           <Link to={teachingSessionLink(entry)} className="mt-1 inline-block break-words font-medium text-blue-700 hover:underline">{entry.topic || 'Chưa có tên bài dự kiến'}</Link>
                         )}
                         {entry.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700">{entry.note}</p>}
-                        {!entry.isHoliday && !lessonId && !entry.exam && <p className="mt-1 text-xs text-gray-500">Chưa liên kết bài học trong kế hoạch tuần.</p>}
+                        {!entry.isHoliday && !lessonIds.length && !entry.exam && <p className="mt-1 text-xs text-gray-500">Chưa liên kết bài học trong kế hoạch tuần.</p>}
                       </div>
-                      {!entry.isHoliday && lessonId && <div className="flex flex-wrap items-end gap-2">
+                      {!entry.isHoliday && lessonIds.length > 0 && <div className="space-y-3">{lessonIds.map(lessonId => {
+                        const setting = settings.get(lessonId) || emptySetting;
+                        const open = isLessonOpen(setting);
+                        const autoOpenValue = drafts[lessonId] ?? scheduleInputValue(setting.autoOpenAt || planLessonAutoOpenAt(entry));
+                        const title = entry.lessonTitles?.[lessonId] || entry.topic || 'bài học';
+                        return <div key={lessonId} className="flex flex-wrap items-end gap-2">
+                        {lessonIds.length > 1 && <p className="w-full break-words text-sm font-medium text-gray-800">{title}</p>}
                         <label className="block text-xs text-gray-600">
                           Giờ tự mở
                           <input type="datetime-local" value={autoOpenValue} disabled={busy}
@@ -164,13 +167,14 @@ export default function ClassWeeklyLessons({ classroom, onVisibilityChange }) {
                             className="mt-1 block rounded-lg border border-gray-300 px-2 py-1.5 text-sm" />
                         </label>
                         <button type="button" disabled={busy || !autoOpenValue} onClick={() => saveSchedule(lessonId, autoOpenValue)} className="btn-secondary text-sm">Lưu giờ</button>
-                        <button type="button" role="switch" aria-checked={open} aria-label={`Hiển thị ${entry.topic || 'bài học'} cho lớp`} disabled={busy}
+                        <button type="button" role="switch" aria-checked={open} aria-label={`Hiển thị ${title} cho lớp`} disabled={busy}
                           onClick={() => updateOne(lessonId, open ? { isVisible: false, autoOpenAt: null } : { isVisible: true },
                             open ? 'Đã tắt bài học cho lớp' : 'Đã mở bài học cho lớp')}
                           className={`rounded-lg px-2 py-1 text-2xl ${open ? 'text-green-600' : 'text-gray-400'}`}>
                           {open ? <FiToggleRight /> : <FiToggleLeft />}
                         </button>
-                      </div>}
+                        </div>;
+                      })}</div>}
                     </li>
                   );
                 })}

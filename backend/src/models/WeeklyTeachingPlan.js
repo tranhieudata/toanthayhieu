@@ -8,6 +8,7 @@ const weeklyTeachingPlanSchema = new mongoose.Schema({
     startTime: { type: String, required: true },
     endTime: { type: String, required: true },
     lesson: { type: mongoose.Schema.Types.ObjectId, ref: 'Lesson', default: null },
+    extraLessons: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Lesson' }],
     exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', default: null },
     isHoliday: { type: Boolean, default: false },
     topic: { type: String, default: '', maxlength: 500 },

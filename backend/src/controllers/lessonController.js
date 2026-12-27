@@ -1,3 +1,4 @@
+const { isValidObjectId } = require('mongoose');
 const Lesson = require('../models/Lesson');
 const Course = require('../models/Course');
 const ClassEnrollment = require('../models/ClassEnrollment');
@@ -117,6 +118,7 @@ const getLessons = async (req, res) => {
       const filter = {};
       if (req.query.course) filter.course = req.query.course;
       const lessons = await Lesson.find(filter)
+        .select(req.query.summary === 'true' ? '-content -pdfAttachments -attachments -criteria' : '')
         .populate('course', 'title')
         .sort({ course: 1, order: 1 });
       return res.json(lessons);
@@ -221,7 +223,7 @@ const getLessonBundle = async (req, res) => {
 
     const homeworkFilter = { lesson: req.params.id };
     const sessionFilter = {
-      $or: [{ plannedLesson: req.params.id }, { actualLesson: req.params.id }],
+      $or: [{ plannedLesson: req.params.id }, { actualLesson: req.params.id }, { extraLessons: req.params.id }],
     };
 
     if (classIds.length > 0) {
@@ -242,6 +244,7 @@ const getLessonBundle = async (req, res) => {
         .populate('class', 'name')
         .populate('plannedLesson', 'title order course')
         .populate('actualLesson', 'title order course')
+        .populate('extraLessons', 'title order course')
         .populate('homeworks', 'title dueDate pdfAttachments')
         .populate('exams', 'title pdfAttachments')
         .populate('nextRecommendation.lesson', 'title order course')
@@ -282,7 +285,7 @@ const createLesson = async (req, res) => {
 // PUT /api/lessons/:id (admin)
 const updateLesson = async (req, res) => {
   try {
-    const { course, title, content, videoUrl, order, duration, isPublished, pdfAttachments, criteria } = req.body;
+    const { course, title, content, videoUrl, order, duration, isPublished, pdfAttachments, criteria, section } = req.body;
     
     if (!course) {
       return res.status(400).json({ message: 'Khóa học là bắt buộc' });
@@ -294,6 +297,7 @@ const updateLesson = async (req, res) => {
 
     const updateFields = { course, title, content, videoUrl, order, duration, isPublished, pdfAttachments };
     if (criteria !== undefined) updateFields.criteria = criteria;
+    if (section !== undefined) updateFields.section = section;
 
     const lesson = await Lesson.findByIdAndUpdate(
       req.params.id,
@@ -330,6 +334,21 @@ const reorderLessons = async (req, res) => {
       .populate('course', 'title')
       .sort({ order: 1, createdAt: 1 });
     res.json(updated);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+// PATCH /api/lessons/section (admin) - chuyển bài sang Đại số hoặc Hình học
+const setLessonSection = async (req, res) => {
+  try {
+    const { course, lessonIds, section } = req.body || {};
+    if (!['algebra', 'geometry'].includes(section)) return res.status(400).json({ message: 'Phần học không hợp lệ' });
+    if (!isValidObjectId(course) || !Array.isArray(lessonIds) || !lessonIds.length || !lessonIds.every(id => isValidObjectId(id))) {
+      return res.status(400).json({ message: 'Danh sách bài học không hợp lệ' });
+    }
+    await Lesson.updateMany({ _id: { $in: lessonIds }, course }, { $set: { section } });
+    res.json({ lessonIds, section });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -548,4 +567,4 @@ const deleteCriteria = async (req, res) => {
   }
 };
 
-module.exports = { getLessons, getLessonById, getLessonBundle, getLessonAssignments, createLesson, updateLesson, reorderLessons, deleteLesson, toggleLessonStatus, generateLessonContent, generateWithGemini, addCriteria, updateCriteria, deleteCriteria };
+module.exports = { getLessons, getLessonById, getLessonBundle, getLessonAssignments, createLesson, updateLesson, reorderLessons, setLessonSection, deleteLesson, toggleLessonStatus, generateLessonContent, generateWithGemini, addCriteria, updateCriteria, deleteCriteria };

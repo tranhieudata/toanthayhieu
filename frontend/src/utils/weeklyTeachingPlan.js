@@ -61,6 +61,20 @@ export function classTeachingCalendar(classroom, month) {
 export const entryKey = entry => `${entry.class?._id || entry.class}:${entry.date}:${entry.startTime}`;
 export const shortDate = key => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
 
+export function entryLessonIds(entry) {
+  return [...new Set([entry.lesson, ...(entry.extraLessons || [])].map(id => String(id?._id || id || '')).filter(Boolean))];
+}
+
+// The first chosen lesson is the main one; the rest are taught in the same slot.
+export function withPlanLessons(entry, ids, titleOf = () => '') {
+  const [lesson = null, ...extraLessons] = ids;
+  return { ...entry, isHoliday: false, exam: null, lesson, extraLessons, topic: ids.map(titleOf).filter(Boolean).join(' + ').slice(0, 500) };
+}
+
+export function normalizeSearch(text) {
+  return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
+}
+
 export function classWeekPlanEntries(entries, classId) {
   return entries.filter(entry => String(entry.class?._id || entry.class) === String(classId)
     && (entry.lesson || entry.exam || entry.isHoliday || entry.topic?.trim() || entry.note?.trim()))
@@ -73,8 +87,9 @@ export const planLessonAutoOpenAt = entry => new Date(planSessionStart(entry).ge
 export function upcomingPlannedLessons(entries, now = new Date()) {
   const byLesson = new Map();
   for (const entry of entries) {
-    if (entry.lesson && !entry.isHoliday && !byLesson.has(entry.lesson) && planSessionStart(entry) >= now) {
-      byLesson.set(entry.lesson, entry);
+    if (entry.isHoliday || planSessionStart(entry) < now) continue;
+    for (const lesson of entryLessonIds(entry)) {
+      if (!byLesson.has(lesson)) byLesson.set(lesson, { ...entry, lesson });
     }
   }
   return [...byLesson.values()];

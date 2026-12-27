@@ -8,7 +8,7 @@ import AdminExamComposer from './AdminExamComposer';
 import AdminExamActions from '../../components/AdminExamActions';
 import AdminExamPreview from '../../components/AdminExamPreview';
 
-const EXAMS_PER_PAGE = 10;
+const EXAMS_PER_PAGE = 20;
 
 export default function AdminExams() {
   const navigate = useNavigate();
@@ -52,7 +52,7 @@ export default function AdminExams() {
 
   useEffect(() => {
     api.get('/classes').then(r => setClasses(r.data || [])).catch(() => {});
-    api.get('/lessons').then(r => setLessons(r.data || [])).catch(() => {});
+    api.get('/lessons', { params: { summary: true } }).then(r => setLessons(r.data || [])).catch(() => {});
   }, []);
 
   useEffect(() => { loadExams(); }, [filterTemplate, filterClass, filterLesson]); // eslint-disable-line

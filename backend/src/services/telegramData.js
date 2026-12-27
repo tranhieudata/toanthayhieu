@@ -8,6 +8,7 @@ const TuitionRecord = require('../models/TuitionRecord');
 const { calculateTuition } = require('./tuitionAmounts');
 const { TelegramTask } = require('../models/Telegram');
 const { resolveWeeklyPlanLessons } = require('./weeklyPlanLessons');
+const { lessonTitles } = require('./sessionLessons');
 const { localTime, weekStart, addDateDays, websiteLink } = require('./telegramApi');
 
 const idOf = value => String(value?._id || value || '');
@@ -23,7 +24,7 @@ async function eventsForDate(date) {
   const [classes, plan, sessions] = await Promise.all([
     Class.find({ isActive: { $ne: false } }).select('name schedules courses startDate endDate').lean(),
     WeeklyTeachingPlan.findOne({ weekStart: weekStart(date) }).lean(),
-    TeachingSession.find({ date: { $gte: new Date(`${date}T00:00:00Z`), $lt: new Date(`${addDateDays(date, 1)}T00:00:00Z`) } }).populate('plannedLesson actualLesson', 'title').populate('class', 'name').lean(),
+    TeachingSession.find({ date: { $gte: new Date(`${date}T00:00:00Z`), $lt: new Date(`${addDateDays(date, 1)}T00:00:00Z`) } }).populate('plannedLesson actualLesson extraLessons', 'title').populate('class', 'name').lean(),
   ]);
   const byClass = new Map(classes.map(cls => [idOf(cls), cls]));
   const entries = new Map();
@@ -53,7 +54,7 @@ async function eventsForDate(date) {
       startAt: new Date(`${date}T${entry.startTime}:00+07:00`),
       endAt: new Date(`${date}T${entry.endTime || entry.startTime}:00+07:00`),
       lessonId: idOf(session?.actualLesson || entry.lesson || session?.plannedLesson),
-      topic: session?.actualLesson?.title || entry.topic || session?.plannedLesson?.title || 'Chưa chọn bài dự kiến',
+      topic: (session?.actualLesson && lessonTitles([session.actualLesson, ...(session.extraLessons || [])])) || entry.topic || session?.plannedLesson?.title || 'Chưa chọn bài dự kiến',
       note: entry.note || session?.planningNote || '', sessionId: session?._id,
       status: session?.status || 'planned',
       hasSummary: Boolean(session?.summary?.trim()),

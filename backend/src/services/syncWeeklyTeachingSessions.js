@@ -23,7 +23,7 @@ async function syncWeeklyTeachingSessions(weekStart, entries, userId) {
     const fields = {
       weeklyPlanKey: key, class: entry.class, date: new Date(`${entry.date}T00:00:00Z`),
       startTime: entry.startTime, endTime: entry.endTime,
-      plannedLesson: entry.lesson || null, plannedExam: entry.exam || null, actualLesson: null, planningNote: entry.note || '',
+      plannedLesson: entry.lesson || null, extraLessons: entry.extraLessons || [], plannedExam: entry.exam || null, actualLesson: null, planningNote: entry.note || '',
     };
     if (current) {
       await TeachingSession.updateOne({ _id: current._id, status: 'planned' }, { $set: fields });

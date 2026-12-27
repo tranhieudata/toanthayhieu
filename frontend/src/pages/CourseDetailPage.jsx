@@ -4,6 +4,9 @@ import api from '../api/axios';
 import Navbar from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { FiBookOpen, FiClipboard, FiClock, FiPlay, FiLock, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
+import { lessonSections } from '../utils/lessonSections';
+import GradeCover from '../components/GradeCover';
+import { gradeNumber } from '../utils/classGrade';
 import CourseStudentExamList from '../components/CourseStudentExamList';
 
 async function loadCourseList(path, params, signal) {
@@ -81,7 +84,7 @@ export default function CourseDetailPage() {
             </div>
           </div>
           <div className="card p-6 text-gray-900">
-            <img src={course.thumbnail || 'https://via.placeholder.com/400x220?text=Khóa+học'} alt={course.title} className="rounded-lg mb-4 w-full h-40 object-cover" />
+            <GradeCover grade={gradeNumber(course.level) ?? gradeNumber({ name: course.title?.replace(/^toán\s*/i, '') })} image={course.thumbnail} className="mb-4 h-40 w-full rounded-lg" />
             {isAdmin ? (
               <div className="flex items-center gap-2 text-green-600 font-semibold">
                 <FiCheckCircle /> Admin đang xem như học sinh
@@ -121,12 +124,15 @@ export default function CourseDetailPage() {
         ) : hasLessons ? (
           <div>
             {!hasExams && <h2 className="mb-4 text-xl font-bold">Bài học ({lessons.items.length})</h2>}
+            {lessonSections(lessons.items).map(section => <section key={section.key} aria-label={section.label} className="mb-8">
+            <h3 className="mb-3 text-lg font-bold text-gray-900">{section.label} <span className="ml-1 text-sm font-normal text-gray-500">{section.lessons.length} bài</span></h3>
+            {!section.lessons.length && <p className="text-sm text-gray-500">Chưa có bài học được mở trong phần này.</p>}
             <div className="space-y-2">
-              {lessons.items.map((lesson, idx) => (
+              {section.lessons.map((lesson, idx) => (
                 <div key={lesson._id} className="flex items-center gap-3 p-4 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors">
                   <span className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-sm font-bold flex-shrink-0">{idx + 1}</span>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-gray-900 truncate">{lesson.title}</p>
+                    <p className="font-medium text-gray-900 break-words">{lesson.title}</p>
                     {lesson.duration && <p className="text-xs text-gray-400">{lesson.duration} phút</p>}
                   </div>
                   <Link
@@ -138,6 +144,7 @@ export default function CourseDetailPage() {
                 </div>
               ))}
             </div>
+            </section>)}
           </div>
         ) : hasAccess ? (
           !listsFailed && <p className="card p-8 text-center text-gray-600">Khóa học chưa có bài học hoặc đề được mở cho bạn.</p>

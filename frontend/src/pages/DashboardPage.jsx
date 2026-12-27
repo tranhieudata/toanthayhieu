@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { lessonSections } from '../utils/lessonSections';
 import api, { getUploadUrl } from '../api/axios';
 import Navbar from '../components/Navbar';
 import { CommunityDashboard } from '../components/CommunityWidgets';
@@ -496,7 +497,9 @@ export default function DashboardPage() {
                                     <FiLock className="text-gray-300" />
                                     Mở khóa học để xem nội dung được giao
                                   </div>
-                                ) : lessons.map((lesson, idx) => (
+                                ) : lessonSections(lessons).filter(section => section.lessons.length).map(section => <div key={section.key}>
+                                  <p className="px-6 pb-1 pt-3 text-xs font-bold text-gray-600">{section.label}</p>
+                                  {section.lessons.map((lesson, idx) => (
                                   <Link
                                     key={lesson._id}
                                     to={`/lesson/${lesson._id}`}
@@ -509,7 +512,8 @@ export default function DashboardPage() {
                                       <span className="text-xs text-gray-400 flex-shrink-0">{lesson.duration} phút</span>
                                     )}
                                   </Link>
-                                ))}
+                                  ))}
+                                </div>)}
                               </div>
                             )}
                           </div>

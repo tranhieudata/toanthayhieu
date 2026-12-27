@@ -64,6 +64,8 @@ function getSessionLessonId(session) {
   return session?.actualLesson?._id || session?.actualLesson || session?.plannedLesson?._id || session?.plannedLesson || '';
 }
 
+const joinTitles = lessons => lessons.map(lesson => lesson?.title).filter(Boolean).join(' + ');
+
 function PdfLinks({ files }) {
   if (!files?.length) {
     return <p className="mt-2 text-sm text-gray-400">Không có PDF đính kèm, phụ huynh vẫn xem và in trên web bằng link bên dưới.</p>;
@@ -139,6 +141,7 @@ export default function AdminTeachingSessions() {
   const selectedClass = classes.find(cls => cls._id === selectedClassId);
   const selectedLesson = planner?.lesson;
   const selectedLessonId = selectedLesson?._id;
+  const sessionLessons = selectedLesson ? [selectedLesson, ...(planner.extraLessons || [])] : [];
   const selectedExam = planner?.exam;
   const selectedSlot = planner?.calendarEntry;
   const activeStartTime = sessionStartTime || selectedSlot?.startTime || '';
@@ -455,10 +458,10 @@ export default function AdminTeachingSessions() {
           {loadingPlanner ? <p role="status">Đang tải buổi dạy…</p>
             : selectedSlot?.isHoliday ? <p className="text-red-700">Buổi này nghỉ.</p>
             : selectedLessonId ? (
-              <>
-                <p className="break-words font-semibold text-blue-900">{selectedLesson.title}</p>
-                <LessonAssignments key={selectedLessonId} lessonId={selectedLessonId} classId={selectedClassId} onOpenExam={openExamPrintLink} />
-              </>
+              sessionLessons.map(lesson => <div key={lesson._id}>
+                <p className="break-words font-semibold text-blue-900">{lesson.title}</p>
+                <LessonAssignments lessonId={lesson._id} classId={selectedClassId} onOpenExam={openExamPrintLink} />
+              </div>)
             ) : selectedExam ? <button type="button" className="block text-left text-blue-700 hover:underline" onClick={() => openExamPrintLink(selectedExam._id)}>{selectedExam.title}</button>
               : <p className="text-gray-500">{selectedSlot?.topic || 'Chưa có bài học cho buổi này.'}</p>}
         </TeachingDatePicker>
@@ -483,7 +486,7 @@ export default function AdminTeachingSessions() {
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">Nhật ký buổi dạy</h2>
-                {selectedLesson && selectedLesson.title !== selectedSlot?.topic && <p className="mt-1 text-sm text-gray-500">{selectedLesson.title}</p>}
+                {selectedLesson && joinTitles(sessionLessons) !== selectedSlot?.topic && <p className="mt-1 text-sm text-gray-500">{joinTitles(sessionLessons)}</p>}
                 {selectedExam && selectedExam._id !== selectedSlot?.exam && <button type="button" onClick={() => openExamPrintLink(selectedExam._id)} className="mt-1 text-left text-sm text-blue-700 hover:underline">{selectedExam.title}</button>}
               </div>
               <span className={`rounded-full border px-3 py-1 text-xs font-medium ${statusClass[form.status]}`}>
@@ -552,10 +555,10 @@ export default function AdminTeachingSessions() {
               <textarea rows={3} disabled={!canEditSession} className="input-field mt-1" value={form.teacherNote} onChange={event => setForm(prev => ({ ...prev, teacherNote: event.target.value }))} placeholder="Nhận xét được lưu trên web hoặc gửi qua Telegram..." />
             </label>
 
-            {selectedLessonId && <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-              <a href={`/admin/lessons/${selectedLessonId}/edit`} className="btn-secondary flex items-center justify-center gap-2">
-                <FiEdit2 /> Sửa nội dung bài học
-              </a>
+            {selectedLessonId && <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              {sessionLessons.map(lesson => <a key={lesson._id} href={`/admin/lessons/${lesson._id}/edit`} className="btn-secondary flex items-center justify-center gap-2">
+                <FiEdit2 /> {sessionLessons.length > 1 ? `Sửa: ${lesson.title}` : 'Sửa nội dung bài học'}
+              </a>)}
             </div>}
           </section>
 
@@ -623,13 +626,14 @@ export default function AdminTeachingSessions() {
                 {journalDays.map(group => <div key={group.date}>
                   <h4 className="sticky top-0 mb-2 rounded bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-600">{formatDate(group.date)}</h4>
                   <div className="space-y-2">{group.items.map(session => {
-                    const content = session.actualLesson || session.plannedLesson || session.plannedExam;
+                    const mainLesson = session.actualLesson || session.plannedLesson;
+                    const title = mainLesson ? joinTitles([mainLesson, ...(session.extraLessons || [])]) : session.plannedExam?.title;
                     const isSelected = currentSession?._id === session._id;
                     return <button key={session._id} type="button" onClick={() => {
                       selectSlot(toDateInputValue(session.date), session.startTime || '', session._id);
                     }} className={`w-full rounded-lg border p-3 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50/50 ${isSelected ? 'border-blue-200 bg-blue-50/70' : 'border-gray-100 bg-white'}`}>
                       <div className="flex items-start justify-between gap-2">
-                        <div><p className="font-medium text-gray-900">{content?.title || session.summary || 'Buổi dạy'}</p>{session.startTime && <p className="mt-1 text-xs text-gray-500">{session.startTime}–{session.endTime}</p>}</div>
+                        <div><p className="font-medium text-gray-900">{title || session.summary || 'Buổi dạy'}</p>{session.startTime && <p className="mt-1 text-xs text-gray-500">{session.startTime}–{session.endTime}</p>}</div>
                         <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] ${statusClass[session.status] || statusClass.planned}`}>{statusOptions.find(item => item.value === session.status)?.label || session.status}</span>
                       </div>
                       {session.summary && <p className="mt-2 line-clamp-2 text-gray-600">{session.summary}</p>}

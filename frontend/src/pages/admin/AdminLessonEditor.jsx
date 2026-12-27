@@ -7,6 +7,7 @@ import RichTextEditor from '../../components/RichTextEditor';
 import PdfUploader from '../../components/PdfUploader';
 import AdminExamEditor from './AdminExamEditor';
 import LessonReviewEditor from '../../components/LessonReviewEditor';
+import { LESSON_SECTIONS, lessonSectionKey } from '../../utils/lessonSections';
 import VN_MATH_CURRICULUM from '../../utils/vnMathCurriculum';
 
 const AUTO_SAVE_INTERVAL = 30_000; // 30 giây
@@ -27,6 +28,7 @@ const emptyLesson = {
   videoUrl: '',
   course: '',
   order: 0,
+  section: 'algebra',
   duration: '',
   isPublished: false,
   pdfAttachments: [],
@@ -37,8 +39,9 @@ export default function AdminLessonEditor() {
   const { id } = useParams(); // lesson id nếu edit
   const [searchParams] = useSearchParams();
   const courseId = searchParams.get('course'); // courseId nếu create
+  const initialSection = lessonSectionKey({ section: searchParams.get('section') });
 
-  const [form, setForm] = useState(emptyLesson);
+  const [form, setForm] = useState({ ...emptyLesson, section: initialSection });
   const [courseName, setCourseName] = useState('');
   const [courses, setCourses] = useState([]);
   const [courseLessons, setCourseLessons] = useState([]);
@@ -87,7 +90,7 @@ export default function AdminLessonEditor() {
       return order > maxOrder ? order : maxOrder;
     }, 0) + 1;
 
-    setForm({ ...emptyLesson, course: courseIdToUse || '', order: nextOrder });
+    setForm(prev => ({ ...emptyLesson, section: prev.section, course: courseIdToUse || '', order: nextOrder }));
     setDraftId(null);
     draftIdRef.current = null;
     setLastSaved(null);
@@ -118,6 +121,7 @@ export default function AdminLessonEditor() {
             videoUrl: lesson.videoUrl || '',
             course: lesson.course?._id || lesson.course || '',
             order: lesson.order ?? 0,
+            section: lessonSectionKey(lesson),
             duration: lesson.duration || '',
             isPublished: lesson.isPublished || false,
             pdfAttachments: lesson.pdfAttachments || [],
@@ -533,7 +537,13 @@ export default function AdminLessonEditor() {
           </div>
 
           {/* Thứ tự & Thời lượng & Trạng thái */}
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div>
+              <label htmlFor="lesson-section" className="block text-sm font-medium text-gray-700 mb-1">Phần</label>
+              <select id="lesson-section" className="input-field" value={form.section} onChange={e => setForm({ ...form, section: e.target.value })}>
+                {LESSON_SECTIONS.map(section => <option key={section.key} value={section.key}>{section.label}</option>)}
+              </select>
+            </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Thứ tự</label>
               <input

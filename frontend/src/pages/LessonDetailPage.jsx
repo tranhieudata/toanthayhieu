@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo, useRef, useLayoutEffect } from 'react';
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { LESSON_SECTIONS, lessonSectionKey, lessonSections } from '../utils/lessonSections';
 import api, { getUploadUrl } from '../api/axios';
 import toast from 'react-hot-toast';
 import Navbar from '../components/Navbar';
@@ -242,7 +243,7 @@ export default function LessonDetailPage() {
         setLoading(false);
         await Promise.allSettled([
           courseId && api.get(`/lessons?course=${courseId}`).then(({ data }) => {
-            if (active) setSiblings(data || []);
+            if (active) setSiblings(lessonSections(data || []).flatMap(section => section.lessons));
           }),
           api.get(`/exercises?lesson=${lessonId}`).then(({ data }) => {
             if (active) setExercises(data || []);
@@ -564,9 +565,12 @@ export default function LessonDetailPage() {
             <nav className="py-2 lg:max-h-[calc(100vh-220px)] max-h-64 overflow-y-auto">
               {siblings.map((s, idx) => {
                 const isActive = s._id === lessonId;
+                const sectionKey = lessonSectionKey(s);
+                const startsSection = idx === 0 || lessonSectionKey(siblings[idx - 1]) !== sectionKey;
                 return (
+                  <div key={s._id}>
+                  {startsSection && <p className="px-4 pb-1 pt-3 text-xs font-bold text-gray-500">{LESSON_SECTIONS.find(section => section.key === sectionKey).label}</p>}
                   <button
-                    key={s._id}
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => { navigate(`/lesson/${s._id}${classId ? `?class=${classId}` : ''}`); setSidebarOpen(false); }}
                     className={`lesson-outline-item w-full text-left px-4 py-3 flex items-start gap-3 transition-colors border-l-2 ${
@@ -597,6 +601,7 @@ export default function LessonDetailPage() {
                       </div>
                     </div>
                   </button>
+                  </div>
                 );
               })}
             </nav>

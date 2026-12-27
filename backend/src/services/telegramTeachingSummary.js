@@ -1,3 +1,4 @@
+const { lessonTitles } = require('./sessionLessons');
 const crypto = require('crypto');
 const TeachingSession = require('../models/TeachingSession');
 const User = require('../models/User');
@@ -32,7 +33,7 @@ async function resolveTarget(config, event, admin, invoke) {
   const session = planner.currentSession;
   if (!planner.lesson?._id) throw new Error('Buổi này chưa có bài học. Chọn bài trong Kế hoạch tuần rồi lưu lại trước.');
   return {
-    event: { ...event, lessonId: idOf(planner.lesson), topic: planner.lesson.title, sessionId: session?._id ? idOf(session) : null },
+    event: { ...event, lessonId: idOf(planner.lesson), topic: lessonTitles([planner.lesson, ...(planner.extraLessons || [])]), sessionId: session?._id ? idOf(session) : null },
     sessionId: session?._id ? idOf(session) : null,
     updatedAt: session?.updatedAt ? new Date(session.updatedAt).toISOString() : null,
     originalSummary: session?.summary || '', status: session?.status || 'planned',

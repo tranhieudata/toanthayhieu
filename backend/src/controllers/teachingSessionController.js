@@ -8,6 +8,7 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 const crypto = require('crypto');
 const { sessionDayRange } = require('../services/teachingSessionDates');
 const { planDateKeys, findClassTeachingPlans, findWeeklyPlanEntry } = require('../services/weeklyPlanLessons');
+const { lessonIdsOf, teachingProgress } = require('../services/sessionLessons');
 const { writeTeachingSummary } = require('../services/teachingSummary');
 
 function lessonIdOf(session) {
@@ -29,6 +30,7 @@ function populateTeachingSession(query) {
     .populate('plannedLesson', 'title order course')
     .populate('plannedExam', 'title')
     .populate('actualLesson', 'title order course')
+    .populate('extraLessons', 'title order course')
     .populate('previousSession', 'date status summary')
     .populate('homeworks', 'title dueDate pdfAttachments')
     .populate('exams', 'title pdfAttachments')
@@ -177,12 +179,9 @@ async function findNextLessonForClass(classId, afterLessonId) {
   const completedSessions = await TeachingSession.find({
     class: classId,
     status: { $in: ['completed', 'skipped'] },
-  }).select('actualLesson plannedLesson');
+  }).select('actualLesson plannedLesson extraLessons');
   const completedLessonIds = new Set(
-    completedSessions
-      .map(lessonIdOf)
-      .filter(Boolean)
-      .map((id) => id.toString())
+    completedSessions.flatMap(lessonIdsOf)
   );
 
   const afterLesson = afterLessonId ? await Lesson.findById(afterLessonId).select('order course') : null;
@@ -242,12 +241,35 @@ async function loadLessonMaterials({ lessonId, classId, createdBy }) {
   return { lesson, homeworks: normalizedHomeworks, exams };
 }
 
+// Gộp bài tập và đề của mọi bài học trong buổi; bài đầu tiên là bài chính.
+async function loadSessionMaterials({ lessonIds, classId, createdBy }) {
+  const [main, ...extras] = await Promise.all((lessonIds.length ? lessonIds : [null])
+    .map(lessonId => loadLessonMaterials({ lessonId, classId, createdBy })));
+  return {
+    lesson: main.lesson,
+    extraLessons: extras.map(item => item.lesson).filter(Boolean),
+    homeworks: [main, ...extras].flatMap(item => item.homeworks),
+    exams: [main, ...extras].flatMap(item => item.exams),
+  };
+}
+
+// GET /api/teaching-sessions/lesson-progress - bài đã dạy của từng lớp
+const getLessonProgress = async (req, res) => {
+  try {
+    const sessions = await TeachingSession.find({ status: { $in: ['completed', 'partial'] } })
+      .select('class status actualLesson plannedLesson extraLessons plannedExam').lean();
+    res.json(teachingProgress(sessions));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
 const getTeachingSessions = async (req, res) => {
   try {
     const filter = {};
     if (req.query.classId) filter.class = req.query.classId;
     if (req.query.lessonId) {
-      filter.$or = [{ plannedLesson: req.query.lessonId }, { actualLesson: req.query.lessonId }];
+      filter.$or = [{ plannedLesson: req.query.lessonId }, { actualLesson: req.query.lessonId }, { extraLessons: req.query.lessonId }];
     }
 
     const sessions = await populateTeachingSession(TeachingSession.find(filter))
@@ -274,6 +296,7 @@ const getTeachingSessionById = async (req, res) => {
       .populate('plannedLesson', 'title content order course pdfAttachments')
       .populate('plannedExam', 'title')
       .populate('actualLesson', 'title content order course pdfAttachments')
+      .populate('extraLessons', 'title order course')
       .populate('previousSession')
       .populate('homeworks')
       .populate('exams')
@@ -311,10 +334,12 @@ const getTeachingPlanner = async (req, res) => {
     const plannerLessonId = calendarEntry?.isHoliday || plannerExamId ? null
       : useRecordedContent ? recordedLessonId
         : calendarEntry?.lesson || recordedLessonId || (!calendarEntry ? lessonId : null);
+    const extraLessons = (useRecordedContent || !calendarEntry ? scheduledSession : calendarEntry)?.extraLessons || [];
+    const plannerLessonIds = plannerLessonId ? lessonIdsOf({ lesson: plannerLessonId, extraLessons }) : [];
     const matchingSession = scheduledSession && String(recordedLessonId || '') === String(plannerLessonId || '')
       && String(recordedExamId || '') === String(plannerExamId || '') ? scheduledSession : null;
     const [materials, populatedCurrentSession, exam] = await Promise.all([
-      loadLessonMaterials({ lessonId: plannerLessonId, classId, createdBy: req.user._id }),
+      loadSessionMaterials({ lessonIds: plannerLessonIds, classId, createdBy: req.user._id }),
       matchingSession ? populateTeachingSession(TeachingSession.findById(matchingSession._id)) : null,
       plannerExamId ? Exam.findById(plannerExamId).select('title') : null,
     ]);
@@ -323,6 +348,7 @@ const getTeachingPlanner = async (req, res) => {
       previousSession,
       currentSession: populatedCurrentSession,
       lesson: materials.lesson,
+      extraLessons: materials.extraLessons,
       exam,
       calendarEntry,
       previousPlan,
@@ -350,7 +376,11 @@ const createTeachingSession = async (req, res) => {
     }
 
     const lessonId = data.actualLesson || data.plannedLesson;
-    const materials = await loadLessonMaterials({ lessonId, classId: data.class, createdBy: req.user._id });
+    if (lessonId && data.startTime && data.extraLessons === undefined) {
+      const slot = await findWeeklyPlanEntry(data.class, data.date, data.startTime);
+      if (slot && String(slot.lesson || '') === String(lessonId)) data.extraLessons = slot.extraLessons || [];
+    }
+    const materials = await loadSessionMaterials({ lessonIds: lessonIdsOf(data), classId: data.class, createdBy: req.user._id });
     data.printablePdfs = buildPrintablePdfs({
       homeworks: materials.homeworks,
       manualPdfs: data.printablePdfs,
@@ -392,7 +422,7 @@ const createTeachingSession = async (req, res) => {
     }
 
     if (['completed', 'partial'].includes(data.status)) {
-      await markLessonOpenForClass(data.class, lessonId);
+      for (const id of lessonIdsOf(session)) await markLessonOpenForClass(data.class, id);
     }
     const populated = await populateTeachingSession(TeachingSession.findById(session._id));
 
@@ -418,7 +448,8 @@ const updateTeachingSession = async (req, res) => {
     const lessonId = data.actualLesson || data.plannedLesson || existing.actualLesson || existing.plannedLesson;
 
     if ('actualLesson' in req.body || 'plannedLesson' in data || 'homeworks' in data || 'exams' in data) {
-      const materials = await loadLessonMaterials({ lessonId, classId, createdBy: req.user._id });
+      const lessonIds = lessonIdsOf({ lesson: lessonId, extraLessons: data.extraLessons || existing.extraLessons });
+      const materials = await loadSessionMaterials({ lessonIds, classId, createdBy: req.user._id });
       data.printablePdfs = buildPrintablePdfs({
         homeworks: materials.homeworks,
         manualPdfs: data.printablePdfs || existing.printablePdfs,
@@ -430,6 +461,7 @@ const updateTeachingSession = async (req, res) => {
       .populate('plannedLesson', 'title order course')
       .populate('plannedExam', 'title')
       .populate('actualLesson', 'title order course')
+      .populate('extraLessons', 'title order course')
       .populate('previousSession', 'date status summary')
       .populate('homeworks', 'title dueDate pdfAttachments')
       .populate('exams', 'title pdfAttachments')
@@ -437,7 +469,7 @@ const updateTeachingSession = async (req, res) => {
 
     if (!session) return res.status(409).json({ message: 'Buổi dạy đã được cập nhật. Mở lại để xem trạng thái mới.' });
     if (['completed', 'partial'].includes(session.status)) {
-      await markLessonOpenForClass(session.class?._id || session.class, session.actualLesson?._id || session.actualLesson || session.plannedLesson?._id || session.plannedLesson);
+      for (const id of lessonIdsOf(session)) await markLessonOpenForClass(session.class?._id || session.class, id);
     }
 
     res.json(session);
@@ -479,6 +511,7 @@ const generateParentSummary = async (req, res) => {
 };
 
 module.exports = {
+  getLessonProgress,
   getTeachingSessions,
   getTeachingSessionById,
   getTeachingPlanner,

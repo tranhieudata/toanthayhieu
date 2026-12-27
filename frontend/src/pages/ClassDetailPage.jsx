@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
+import { lessonSections } from '../utils/lessonSections';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
 import Navbar from '../components/Navbar';
@@ -153,7 +154,9 @@ export default function ClassDetailPage() {
                   {expandedCourse === course._id && (
                     <div className="border-t border-gray-200 p-4 space-y-2 bg-gray-50">
                       {lessons[course._id] && lessons[course._id].length > 0 ? (
-                        lessons[course._id].map(lesson => (
+                        lessonSections(lessons[course._id]).filter(section => section.lessons.length).map(section => <div key={section.key} className="space-y-2">
+                          <p className="text-sm font-bold text-gray-700">{section.label}</p>
+                          {section.lessons.map(lesson => (
                           <div key={lesson._id}>
                             {/* Lesson header */}
                             <div className="p-3 flex justify-between items-center hover:bg-blue-50 transition-colors rounded-lg border border-gray-200 cursor-pointer" onClick={() => navigate(`/lesson/${lesson._id}?class=${classId}`)}>
@@ -208,7 +211,8 @@ export default function ClassDetailPage() {
                               </div>
                             )}
                           </div>
-                        ))
+                          ))}
+                        </div>)
                       ) : (
                         <div className="p-3 text-center text-gray-500">Mở khóa học để xem nội dung được giao.</div>
                       )}

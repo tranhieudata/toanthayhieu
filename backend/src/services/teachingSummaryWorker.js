@@ -5,6 +5,7 @@ const Lesson = require('../models/Lesson');
 const TeachingSession = require('../models/TeachingSession');
 const WeeklyTeachingPlan = require('../models/WeeklyTeachingPlan');
 const { findWeeklyPlanEntry } = require('./weeklyPlanLessons');
+const { lessonIdsOf } = require('./sessionLessons');
 const { writeTeachingSummary, parentHomeworkLinks } = require('./teachingSummary');
 
 const emptySummary = { $in: [null, ''] };
@@ -97,7 +98,7 @@ async function createDueTeachingSummaries(now = new Date()) {
           : session.plannedExam ? Exam.findById(session.plannedExam).select('title').lean()
             : { title: plan.topic },
         Class.findById(session.class).select('name').lean(),
-        lessonId ? Homework.find({ class: session.class, lesson: lessonId }).select('printShareToken printShareEnabled').sort({ createdAt: -1 }).lean() : [],
+        lessonId ? Homework.find({ class: session.class, lesson: { $in: lessonIdsOf(session) } }).select('printShareToken printShareEnabled').sort({ createdAt: -1 }).lean() : [],
       ]);
       const content = lesson || (plan?.topic?.trim() && { title: plan.topic });
       if (!content || !cls) continue;
