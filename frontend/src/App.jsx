@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -46,6 +47,9 @@ import AdminHomework from './pages/admin/AdminHomework';
 import AdminTeachingSessions from './pages/admin/AdminTeachingSessions';
 import StudentExamsPage from './pages/StudentExamsPage';
 import StudentExamDetailPage from './pages/StudentExamDetailPage';
+
+// Loaded only when somebody opens the simulator, so other pages stay as light as before.
+const GeometryPage = lazy(() => import('./pages/GeometryPage'));
 
 const LegacyExamGradeRedirect = () => {
   const { id } = useParams();
@@ -103,6 +107,7 @@ function App() {
           <Route path="/new/write" element={<AdminRoute><AdminArticleEditor /></AdminRoute>} />
           <Route path="/new/:slug/edit" element={<AdminRoute><AdminArticleEditor /></AdminRoute>} />
           <Route path="/new/:slug" element={<ArticlePage />} />
+          <Route path="/mo-phong" element={<Suspense fallback={<div role="status" aria-label="Đang tải trang mô phỏng" className="flex items-center justify-center h-screen"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div></div>}><GeometryPage /></Suspense>} />
           <Route path="/print/homework/:token" element={<PublicHomeworkPrintPage />} />
           <Route path="/print/exam/:token" element={<PublicHomeworkPrintPage source="exam" />} />
           <Route path="/courses/:id" element={<CourseDetailPage />} />

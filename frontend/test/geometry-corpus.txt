@@ -1,0 +1,277 @@
+Cho $\triangle ABC$ nhọn. Kẻ $BD \perp AC$ tại $D$, $CE \perp AB$ tại $E$.
+Cho đường thẳng d và điểm D nằm ngoài đường thẳng d. Kẻ DH vuông góc với d tại H.
+Cho đường thẳng d, điểm D nằm ngoài d. Từ D kẻ đường thẳng vuông góc với d cắt d tại H. Lấy điểm M thuộc d.
+Dựng đường thẳng d và điểm D nằm ngoài
+Cho đường thẳng $d$ và điểm $A \notin d$. Vẽ đường thẳng qua A song song với d.
+Cho đường thẳng xy. Trên xy lấy ba điểm A, B, C theo thứ tự. Lấy điểm D không thuộc xy. Vẽ các đoạn thẳng DA, DB, DC.
+Cho hai đường thẳng a và b song song với nhau. Đường thẳng c cắt a, b lần lượt tại A và B.
+Cho a // b, c ⊥ a tại M. Đường thẳng c cắt b tại N.
+Hai đường thẳng xx' và yy' cắt nhau tại O.
+Hai đường thẳng a và b cắt nhau tại O, góc tạo thành bằng 60 độ.
+Cho ba điểm A, B, C thẳng hàng, B nằm giữa A và C, AB = 3cm, BC = 4cm. Gọi M là trung điểm của AB.
+Cho đường thẳng d và hai điểm A, B nằm cùng phía đối với d. Gọi A' là điểm đối xứng của A qua d. A'B cắt d tại M.
+Cho hai điểm A, B nằm khác phía đối với đường thẳng d. AB cắt d tại I.
+Từ điểm A nằm ngoài đường thẳng d, kẻ đường vuông góc AH và các đường xiên AB, AC đến d.
+Cho tam giác ABC. Qua A kẻ đường thẳng d song song với BC. Tia phân giác của góc B cắt d tại E.
+Cho tam giác ABC vuông cân tại A. Đường thẳng d đi qua A. Kẻ BD ⊥ d, CE ⊥ d (D, E ∈ d).
+Cho tam giác ABC. Đường thẳng d cắt hai cạnh AB, AC lần lượt tại M và N.
+Cho hình bình hành ABCD tâm O. Một đường thẳng qua O cắt AB tại M, cắt CD tại N.
+Cho hai góc kề bù xOy và yOz. Tia Om là tia phân giác của góc xOy.
+Cho góc nhọn xOy, điểm M nằm trong góc đó. Kẻ MA ⊥ Ox tại A, MB ⊥ Oy tại B.
+Cho góc mOn = 80 độ. Vẽ tia Ot là tia phân giác của góc mOn.
+Cho đoạn thẳng AB. Đường trung trực d của đoạn thẳng AB cắt AB tại I. Lấy điểm M thuộc d.
+Cho tam giác ABC có M là điểm nằm trong tam giác. Tia AM cắt BC tại D.
+Cho tam giác ABC, đường cao kẻ từ A cắt BC tại H, đường trung tuyến kẻ từ B cắt AC tại M.
+Cho tam giác ABC. Hai đường phân giác của góc B và góc C cắt nhau tại I. Kẻ ID ⊥ BC tại D.
+Cho tam giác ABC vuông tại A, phân giác BD. Kẻ DE vuông góc với BC (E thuộc BC). Gọi F là giao điểm của BA và ED.
+Cho tam giác ABC cân tại A. Trên cạnh BC lấy các điểm D và E sao cho BD = CE.
+Cho hai tam giác ABC và DEF có AB = DE.
+Cho hai đường tròn (O) và (O') cắt nhau tại A và B. Gọi I là giao điểm của OO' và AB.
+Cho hai đường tròn (O; 4cm) và (O'; 2cm) tiếp xúc ngoài tại A. Kẻ tiếp tuyến chung ngoài BC, B ∈ (O), C ∈ (O').
+Cho nửa đường tròn tâm O đường kính AB. Kẻ hai tiếp tuyến Ax, By. Lấy điểm M thuộc nửa đường tròn. Tiếp tuyến tại M cắt Ax, By lần lượt tại C và D.
+Cho đường tròn (O) và đường thẳng d không cắt đường tròn. Kẻ OH ⊥ d tại H. Lấy điểm M thuộc d, kẻ hai tiếp tuyến MA, MB với (O).
+Cho đường tròn (O; R) và dây AB không đi qua tâm. Gọi I là trung điểm của AB. Tia OI cắt (O) tại C.
+Cho đường tròn (O), hai dây AB và CD cắt nhau tại I.
+Cho đường tròn (O) có hai đường kính AB và CD vuông góc với nhau. Lấy M thuộc cung nhỏ BC.
+Cho tam giác ABC ngoại tiếp đường tròn (I). Đường tròn (I) tiếp xúc với BC, CA, AB lần lượt tại D, E, F.
+Cho tam giác ABC nội tiếp đường tròn (O). Gọi M là điểm chính giữa cung nhỏ BC. AM cắt BC tại D.
+Cho đường tròn tâm A bán kính AB. Kẻ tiếp tuyến Bx.
+Cho tứ giác ABCD nội tiếp đường tròn (O). Hai đường chéo AC và BD cắt nhau tại E. AB cắt CD tại F.
+Cho tam giác ABC nhọn nội tiếp (O). Kẻ đường kính AK. H là trực tâm. Gọi M là trung điểm BC.
+Cho mặt phẳng (P) và điểm A nằm ngoài (P). Kẻ AH ⊥ (P) tại H. Lấy điểm B thuộc (P).
+Cho đường thẳng d vuông góc với mặt phẳng (P) tại O. Đường thẳng a nằm trong (P).
+Cho hai mặt phẳng (P) và (Q) cắt nhau theo giao tuyến d.
+Cho hai mặt phẳng (P) và (Q) song song với nhau. Đường thẳng d cắt (P) và (Q) lần lượt tại A và B.
+Cho tam giác ABC nằm trong mặt phẳng (P), điểm S không thuộc (P). SA vuông góc với (P).
+Cho đường thẳng a song song với mặt phẳng ($\alpha$). Đường thẳng b nằm trong ($\alpha$).
+Cho hai đường thẳng a và b chéo nhau.
+Cho hình chóp S.ABCD có đáy ABCD là hình bình hành tâm O. Gọi M là trung điểm SC. AM cắt (SBD) tại I. Tìm giao tuyến của (SAC) và (SBD).
+Cho hình lập phương ABCD.A'B'C'D' cạnh a. Gọi O là tâm của ABCD, O' là tâm của A'B'C'D'. Nối OO'.
+Cho hình chóp S.ABC có SA ⊥ (ABC), tam giác ABC vuông tại B. Kẻ AH ⊥ SB tại H, AK ⊥ SC tại K.
+Cho hình thang ABCD (AB // CD). E, F lần lượt là trung điểm của AD, BC. Gọi K là giao điểm của AF và DC.
+Cho hình thoi ABCD có góc A bằng 60 độ, cạnh 4 cm. Kẻ BH ⊥ AD.
+Cho hình vuông ABCD. Trên cạnh AB, BC, CD, DA lấy lần lượt các điểm E, F, G, H sao cho AE = BF = CG = DH.
+Cho tam giác ABC. Vẽ ra phía ngoài tam giác các hình vuông ABDE và ACFG.
+Cho tam giác ABC có đường trung tuyến AM và trọng tâm G. Trên tia AM lấy điểm D sao cho G là trung điểm của AD.
+Cho \(\Delta ABC\) cân tại \(A\), \(\widehat{A} = 40^{\circ}\). Đường trung trực của \(AB\) cắt \(BC\) tại \(D\).
+Cho tam giác ABC vuông tại A có $\angle B = 60^\circ$, $BC = 2a$. Kẻ $AH \bot BC$ $(H \in BC)$.
+Cho $\Delta ABC$ có $AB=5\text{ cm}$, $AC = 7\,\mathrm{cm}$, $BC = 8~cm$.
+Cho góc xAy. Trên tia Ax lấy điểm B, D, trên tia Ay lấy điểm C, E sao cho BC // DE.
+Vẽ tam giác đều ABC cạnh 5cm và đường tròn ngoại tiếp tam giác.
+Cho hình chữ nhật ABCD. Kẻ BH ⊥ AC tại H. Gọi M, N, K lần lượt là trung điểm của AH, BH, CD.
+Cho tam giác ABC. Điểm D đối xứng với A qua trung điểm M của BC.
+Cho điểm M nằm ngoài tam giác ABC.
+Cho ba đường thẳng a, b, c đồng quy tại O.
+Cho hình trụ có hai đáy là hai hình tròn (O; 3) và (O'; 3), OO' = 5.
+Cho đường thẳng d cắt đường tròn (O) tại hai điểm A và B. Kẻ OH ⊥ AB tại H.
+Từ điểm A ở ngoài đường tròn (O; R), vẽ tiếp tuyến AB và cát tuyến ACD của đường tròn.
+Cho tam giác ABC, kẻ tia Ax song song với BC. Trên tia Ax lấy điểm D sao cho AD = BC.
+Cho đường tròn (O) đường kính AB, đường thẳng d là tiếp tuyến của đường tròn tại A. Lấy M trên d, MB cắt (O) tại C.
+Cho tứ diện ABCD. Gọi M, N lần lượt là trung điểm của AB, CD. Gọi G là trung điểm của MN.
+Cho tam giác MNP vuông tại M, đường cao MK. Biết MN = 3, MP = 4.
+Cho điểm O nằm giữa hai điểm A và B. Vẽ tia Ox, Oy cùng phía với AB.
+Cho đoạn thẳng AB = 6cm. Trên tia AB lấy điểm C sao cho AC = 2cm. Vẽ điểm D sao cho B là trung điểm của CD.
+Cho đường thẳng d và điểm D. Kẻ DH vuông góc d.
+Cho điểm D nằm ngoài đường thẳng d. Vẽ đường thẳng m đi qua D và vuông góc với d.
+Cho đường thẳng a, điểm M không thuộc a. Qua M kẻ đường thẳng b song song với a.
+Qua điểm A ở ngoài đường thẳng d vẽ đường thẳng d' vuông góc với d tại B.
+Đường thẳng Δ đi qua hai điểm A và B. Điểm C nằm trên Δ.
+Cho đường thẳng $d_1$ song song với $d_2$. Đường thẳng $d_3$ cắt $d_1$ tại $A$ và cắt $d_2$ tại $B$.
+Trên đường thẳng xy lấy điểm O. Vẽ tia Oz sao cho góc xOz = 50°.
+Lấy ba điểm không thẳng hàng A, B, C. Vẽ đường thẳng AB và đường thẳng qua C song song với AB.
+Cho đường thẳng d và đường tròn (O) không cắt nhau. Kẻ OH ⊥ d.
+Đường thẳng d tiếp xúc với đường tròn (O) tại A.
+Cho đường tròn (O; 5cm), đường thẳng d cắt (O) tại hai điểm phân biệt A, B sao cho AB = 8cm.
+Cho đường tròn (O), dây AB = 6cm, kẻ OI vuông góc với AB tại I.
+Cho đường tròn (O; 3cm), hai dây AB và CD song song với nhau.
+Cho tam giác ABC, D là điểm thuộc cạnh BC. Đường thẳng qua D song song với AB cắt AC tại E, đường thẳng qua D song song với AC cắt AB tại F.
+Cho tam giác ABC có hai đường trung tuyến BM và CN cắt nhau tại G. Trên tia đối của tia MB lấy điểm E sao cho ME = MG.
+Cho tam giác ABC có các đường cao AA', BB', CC' đồng quy tại H.
+Cho hình thang cân ABCD có đáy lớn CD, AH là đường cao. Biết AB = 4, CD = 10, AD = 5.
+Cho hình thoi ABCD có hai đường chéo AC = 8, BD = 6 cắt nhau tại O.
+Cho hình vuông ABCD, vẽ tam giác đều ABE nằm trong hình vuông.
+Cho tam giác ABC, vẽ về phía ngoài tam giác ABC các tam giác đều ABD và ACE. Gọi I là giao điểm của BE và CD.
+Cho ΔABC = ΔDEF.
+Cho tam giác ABC có AB = AC. Gọi M là trung điểm của BC. Trên tia đối của tia BC lấy điểm D.
+Cho tam giác ABC có $\widehat{A} = 90^\circ$ và đường cao $AH$. Biết $BH = 4\,cm$, $CH = 9\,cm$.
+Cho hình chữ nhật ABCD có AB = 2BC. Gọi E là trung điểm AB, F là trung điểm CD. DE cắt AF tại M, CE cắt BF tại N.
+Cho hình chóp S.ABCD có đáy là hình thang, AD // BC, AD = 2BC. Gọi O là giao điểm của AC và BD, M là trung điểm của SD.
+Cho hình chóp S.ABC có SA = SB = SC = 5, đáy là tam giác đều cạnh 4. Gọi G là trọng tâm tam giác ABC.
+Cho hình chóp S.ABCD có đáy là hình thoi cạnh a, góc BAD = 60°, SO vuông góc với (ABCD) và SO = a.
+Cho hình chóp tam giác đều S.ABC cạnh đáy bằng 6, góc giữa cạnh bên và mặt đáy bằng 60°.
+Cho hình chóp S.ABCD có đáy ABCD là hình chữ nhật, AB = 3, AD = 4, hai mặt bên (SAB) và (SAD) cùng vuông góc với đáy, SA = 5. Gọi I là trung điểm của SC, K là hình chiếu của A trên SD.
+Cho lăng trụ tam giác đều ABC.A'B'C' có cạnh đáy bằng 3, cạnh bên bằng 5. M là trung điểm của AA'. Thiết diện cắt bởi mặt phẳng (MBC).
+Cho hình hộp ABCD.A'B'C'D'. Gọi O là giao điểm của AC và BD. Nối A'O.
+Cho tứ diện ABCD có AB vuông góc với mặt phẳng (BCD), tam giác BCD vuông tại C.
+Cho hình chóp S.ABCD có đáy là hình vuông cạnh 2a. Tam giác SAB cân tại S và nằm trong mặt phẳng vuông góc với đáy, SC tạo với đáy góc 60°.
+Cho tứ diện ABCD. Lấy điểm M trên AB, N trên AC sao cho MN cắt BC tại E.
+Cho hình nón có bán kính đáy r = 3, chiều cao h = 4.
+Cho hình trụ có đường kính đáy 6 và đường sinh 8.
+Một hình nón có góc ở đỉnh bằng 60° và đường sinh bằng 6.
+Cho mặt cầu (S) tâm I bán kính R = 5.
+Cho hình chóp cụt đều ABC.A'B'C' có AB = 6, A'B' = 3, chiều cao 4.
+Cho hai mặt phẳng (P) và (Q) vuông góc với nhau theo giao tuyến d. Lấy điểm A thuộc (Q).
+Cho hai mặt phẳng song song (P) và (Q). Tam giác ABC nằm trong (P).
+Cho mặt phẳng (P) và hai điểm A, B nằm ngoài (P). Gọi A', B' lần lượt là hình chiếu của A, B trên (P).
+Cho tam giác ABC vuông tại A (AB < AC), đường cao AH. Gọi D là điểm đối xứng với B qua H. Đường tròn đường kính CD cắt AC tại E.
+Cho nửa đường tròn (O) đường kính AB, C là điểm chính giữa cung AB. Lấy điểm M thuộc cung BC. AM cắt OC tại E.
+Cho đường tròn (O). Từ điểm M ở ngoài đường tròn vẽ tiếp tuyến MA (A là tiếp điểm). Kẻ dây AB vuông góc với OM tại H.
+Cho góc xOy = 90°, trên tia Ox lấy điểm A, trên tia Oy lấy B sao cho OA = 3, OB = 4. Kẻ OH vuông góc với AB.
+Cho tam giác ABC. Các tia phân giác của các góc A, B, C cắt nhau tại I.
+Cho tam giác ABC có đường phân giác trong AD, qua C kẻ đường thẳng song song với AD cắt tia BA tại E.
+Cho tứ giác ABCD có AB = 3, BC = 4, CD = 5, DA = 6. Gọi M, N, P, Q lần lượt là trung điểm của AB, BC, CD, DA.
+Vẽ đoạn thẳng AB dài 5cm. Vẽ trung điểm M của AB. Vẽ đường tròn tâm A bán kính AM.
+Cho đường tròn (O) và điểm A thuộc đường tròn. Qua A kẻ tiếp tuyến xy. Kẻ dây AB.
+Cho đường tròn (O) và (O') tiếp xúc trong tại A.
+Tam giác ABC có AB = 6, BC = 7, góc B = 50 độ, điểm M nằm giữa B và C.
+Cho tam giác ABC. Vẽ đường tròn tâm O đường kính BC, cắt các cạnh AB và AC theo thứ tự tại D và E.
+Cho tam giác ABC vuông tại A. Kẻ đường thẳng d vuông góc với BC tại D, d cắt AC tại E và cắt đường thẳng AB tại F.
+Cho đường thẳng d và một điểm O không nằm trên đường thẳng d. Từ O hạ OH ⊥ d. Trên d lấy hai điểm A, B sao cho HA = HB.
+Cho đường thẳng a. Lấy A ∈ a, B ∉ a. Nối AB.
+Cho điểm A nằm trên đường thẳng xy, điểm B nằm ngoài đường thẳng xy.
+Cho đường thẳng a cắt đường thẳng b tại O. Lấy M thuộc a, N thuộc b.
+Vẽ hai đường thẳng m và n vuông góc với nhau tại I.
+Cho hai đường thẳng song song a và b, một đường thẳng c cắt a tại A và cắt b tại B.
+Cho đoạn thẳng AB và đường thẳng d là đường trung trực của AB. Trên d lấy điểm C.
+Cho đoạn thẳng MN. Vẽ đường trung trực của MN.
+Cho góc xOy khác góc bẹt, Ot là tia phân giác của góc xOy. Lấy điểm H thuộc tia Ot. Qua H kẻ đường thẳng vuông góc với Ot, cắt Ox tại A và cắt Oy tại B.
+Cho hình thang ABCD vuông tại A và D có AB = AD = 2, CD = 4. Kẻ BH vuông góc với CD.
+Cho tam giác đều ABC. Gọi D là điểm đối xứng của A qua BC. Nối BD, CD.
+Cho tam giác nhọn ABC, các đường cao BE và CF cắt nhau tại H. Tia AH cắt BC tại D. Vẽ đường tròn đi qua bốn điểm B, C, E, F.
+Cho điểm A nằm ngoài (O). Vẽ hai tiếp tuyến AB, AC với (O) (B, C là hai tiếp điểm). Vẽ đường kính BD. AD cắt (O) tại E.
+Cho tam giác ABC (AB < AC) có ba góc nhọn nội tiếp đường tròn tâm O, hai đường cao BE, CF cắt nhau tại H. Tiếp tuyến tại A của (O) cắt BC tại M.
+Cho hình vuông ABCD có tâm O, cạnh a. Đường tròn nội tiếp hình vuông.
+Cho lục giác đều ABCDEF nội tiếp đường tròn (O).
+Cho hình chóp S.ABCD có đáy ABCD là hình vuông, SA ⊥ (ABCD). Gọi M, N lần lượt là hình chiếu của A trên SB, SD. SC cắt (AMN) tại K.
+Cho hình chóp S.ABC có đáy ABC là tam giác vuông cân tại B, AC = 2a, SA vuông góc với đáy, góc giữa (SBC) và đáy bằng 60°.
+Cho hình lăng trụ đứng ABCD.A'B'C'D' có đáy là hình thoi. Gọi O là giao điểm AC và BD.
+Cho hình lập phương ABCD.A'B'C'D'. Mặt phẳng (P) đi qua trung điểm M của AB và song song với (BCC'B') cắt hình lập phương.
+Trong mặt phẳng (P) cho đường tròn (O) đường kính AB. SA vuông góc với (P). C là điểm trên đường tròn.
+Cho hình chóp S.ABCD. Gọi E là giao điểm của AB và CD, F là giao điểm của AD và BC.
+Cho đường thẳng d, điểm D nằm ngoài
+Vẽ đường thẳng d. Lấy D nằm ngoài đường thẳng d
+Cho hình chữ nhật ABCD có AB = 2BC.
+Cho tam giác ABC, hai đường cao từ B và C cắt nhau tại H.
+Cho hình bình hành ABCD có AB = 2AD. Gọi E, F lần lượt là trung điểm của AB, CD.
+Cho góc xOy nhọn, Oz là tia phân giác. Lấy A thuộc Ox. Đường thẳng qua A song song với Oy cắt Oz tại M. Đường thẳng qua M song song với Ox cắt Oy tại B.
+Cho $\widehat{xOy}$ có $Oz$ là tia phân giác. Trên tia $Ox$ lấy điểm $A$. Kẻ đường thẳng qua $A$ song song với $Oy$ cắt $Oz$ tại $M$. Kẻ đường thẳng qua $M$ song song với $Ox$ cắt $Oy$ tại $B$.
+Cho góc xOy, tia phân giác Oz. Từ điểm A trên Ox kẻ đường thẳng song song với Oy cắt Oz tại M.
+Cho $\widehat{xOy}$ nhọn, $Oz$ là tia phân giác của $\widehat{xOy}$. Lấy điểm $A \in Ox$, vẽ $AH \perp Oz$ tại H, cắt Oy tại B.
+Cho góc nhọn $xOy$ và tia phân giác $Oz$ của góc đó. Từ M thuộc Oz kẻ MA ⊥ Ox, MB ⊥ Oy.
+Cho $\widehat{xOy} = 60^\circ$, tia $Oz$ là tia phân giác. Lấy $M \in Oz$. Qua M kẻ đường thẳng vuông góc với Oz cắt Ox, Oy lần lượt tại A và B.
+Cho $\triangle ABC$ có $I$ là giao điểm ba đường phân giác. Qua $I$ vẽ đường thẳng song song với $BC$, cắt $AB$ tại $M$, cắt $AC$ tại $N$
+Cho tam giác ABC có H là giao điểm ba đường cao. Qua H kẻ đường thẳng song song với BC cắt AB tại M, AC tại N.
+Cho tam giác ABC có G là giao điểm của ba đường trung tuyến.
+Cho tam giác ABC có O là giao điểm ba đường trung trực.
+Cho tam giác ABC có O là giao điểm của hai đường trung trực của AB và AC.
+Cho $\triangle ABC$. Các đường trung trực của $AB$ và $AC$ cắt nhau tại $O$.
+Cho tam giác ABC. Ba đường trung trực của tam giác cắt nhau tại O.
+Cho tam giác ABC. Vẽ ba đường trung trực của tam giác ABC.
+Cho tam giác ABC. Vẽ các đường trung trực của các cạnh AB, BC, CA.
+Cho tam giác ABC. Vẽ đường trung trực của BC.
+Cho $\triangle ABC$, đường trung trực của $BC$ cắt $AC$ tại $D$.
+Cho tam giác ABC. Đường trung trực của cạnh BC cắt AC tại D và cắt BC tại M.
+Cho đoạn thẳng AB. Vẽ đường trung trực d của AB.
+Dựng đường trung trực của đoạn thẳng AB
+Vẽ đoạn thẳng AB = 6cm. Vẽ đường trung trực của đoạn thẳng AB.
+Vẽ đường trung trực đoạn AB
+Cho đoạn thẳng AB, M là trung điểm. Qua M vẽ đường thẳng d vuông góc với AB.
+Cho đoạn thẳng AB và điểm M thuộc đường trung trực của AB.
+Điểm M nằm trên đường trung trực của đoạn thẳng AB. Nối MA, MB.
+Đường thẳng d là trung trực của đoạn thẳng AB. Lấy M ∈ d.
+Cho d là đường trung trực của đoạn thẳng AB, d cắt AB tại I, lấy M thuộc d.
+Cho đoạn thẳng AB, đường trung trực xy của AB cắt AB tại O.
+Cho tam giác ABC cân tại A. Đường trung trực của AC cắt BC tại M. Trên tia đối của tia AM lấy N sao cho AN = BM.
+Cho tam giác ABC vuông tại A, đường trung trực của AB cắt AB tại E và BC tại F.
+Cho tam giác ABC, đường trung trực của AB cắt AB tại M, cắt BC tại D; đường trung trực của AC cắt AC tại N, cắt BC tại E.
+Cho tam giác ABC có AB < AC. Đường trung trực của BC cắt tia phân giác của góc A tại K.
+Cho tam giác ABC, đường trung trực của BC và đường phân giác góc A cắt nhau tại D.
+Trung trực của BC cắt AB tại E trong tam giác ABC.
+Cho tam giác ABC. Hai đường trung trực của AB, AC cắt nhau tại O và cắt BC lần lượt tại D, E.
+Cho tam giác ABC. Trung trực của AB, AC cắt BC tại D và E.
+Cho tam giác ABC, các đường trung trực của hai cạnh AB và AC cắt nhau ở O.
+Cho $\triangle ABC$ có ba đường trung trực đồng quy tại $O$. Gọi M, N, P là trung điểm AB, BC, CA.
+Cho hai điểm M, N nằm trên đường trung trực của đoạn thẳng AB.
+Cho tam giác ABC. Kẻ đường trung trực d của BC, d cắt AC tại K.
+Cho tam giác ABC, d là đường trung trực của BC.
+Cho tam giác ABC, I là giao điểm các tia phân giác của góc B và góc C. Qua I kẻ đường thẳng song song với BC cắt AB, AC lần lượt tại D và E.
+Cho tam giác ABC, I là giao điểm của hai đường phân giác BD và CE.
+Cho tam giác ABC, đường phân giác BD, đường trung trực của BD cắt AB tại E, cắt BC tại F.
+Cho góc xOy khác góc bẹt, Oz là tia phân giác. Từ điểm A trên Ox kẻ AB vuông góc với Oz tại H, B thuộc Oy.
+Cho $\widehat{xOy}$, $Ot$ là phân giác. Lấy điểm M trên Ot. Kẻ $MA \perp Ox$ ($A \in Ox$), $MB \perp Oy$ ($B \in Oy$).
+Cho $\widehat{xAy} = 90^\circ$, tia phân giác Az. Trên Az lấy điểm M. Kẻ MB ⊥ Ax, MC ⊥ Ay.
+Cho góc xOy và Oz là tia phân giác của nó. Trên Ox lấy A, trên Oy lấy B sao cho OA = OB. AB cắt Oz tại I.
+Vẽ góc xOy bằng 80 độ. Vẽ tia phân giác Ot.
+Cho $\triangle ABC$ vuông tại $A$, $BD$ là tia phân giác. Kẻ $DE \perp BC$ tại $E$.
+Cho $\triangle ABC$, tia phân giác của $\widehat{B}$ cắt $AC$ tại $D$. Qua $D$ kẻ đường thẳng song song với $BC$ cắt $AB$ tại $E$.
+Cho $\triangle ABC$, tia phân giác của $\widehat{ABC}$ và $\widehat{ACB}$ cắt nhau tại $I$. Qua I vẽ đường thẳng song song với BC, cắt AB tại D, cắt AC tại E.
+Cho $\triangle ABC$, tia phân giác góc $B$ và tia phân giác góc $C$ cắt nhau tại $I$.
+Cho tam giác ABC có I là giao điểm của các đường phân giác trong. Kẻ ID ⊥ BC, IE ⊥ AC, IF ⊥ AB.
+Gọi I là giao điểm ba đường phân giác của tam giác ABC. Tia AI cắt BC tại D.
+Cho tam giác ABC nhọn, H là giao điểm của ba đường cao AD, BE, CF.
+Cho tam giác ABC nhọn, H là giao điểm của hai đường cao kẻ từ B và C. Tia AH cắt BC tại D.
+Cho tam giác ABC, ba đường cao cắt nhau tại H.
+Cho tam giác ABC, ba đường trung tuyến AM, BN, CP cắt nhau tại G.
+Cho tam giác ABC, G là giao điểm hai đường trung tuyến BM và CN. Tia AG cắt BC tại D.
+Cho tam giác ABC, các đường phân giác cắt nhau tại I. Qua A kẻ đường thẳng song song với BI cắt BC tại E.
+Vẽ tam giác ABC và ba đường cao của tam giác đó.
+Vẽ tam giác ABC. Vẽ ba đường phân giác của tam giác ABC.
+Cho tam giác ABC. Vẽ ba đường trung tuyến của tam giác.
+Cho tam giác tù ABC có góc A = 120 độ. Ba đường cao của tam giác ABC đồng quy tại H.
+Cho tam giác ABC vuông tại A. Ba đường trung trực của tam giác cắt nhau tại O.
+Cho $\triangle ABC$ cân tại $A$ có $\widehat{A} = 40^\circ$. Đường trung trực của $AB$ cắt $BC$ tại $D$.
+Cho tam giác ABC có góc A tù. Các đường trung trực của AB và AC cắt nhau tại O và cắt BC lần lượt tại M và N.
+Cho tam giác ABC. Đường trung trực của AB và đường trung trực của AC cắt nhau tại O. Nối OA, OB, OC.
+Cho tam giác ABC, M là trung điểm của BC. Đường trung trực của BC cắt AB tại D. Nối CD.
+Cho tam giác ABC, kẻ đường trung trực của BC cắt BC tại M, cắt AC tại N.
+Cho tam giác ABC, tia phân giác góc A và đường trung trực của BC cắt nhau tại I. Kẻ IH ⊥ AB, IK ⊥ AC.
+Cho hai điểm A, B. Vẽ đường trung trực của đoạn thẳng AB và lấy điểm M trên đường trung trực đó.
+Cho đoạn thẳng AB = 4cm. Trên đường trung trực của AB lấy điểm M sao cho MA = 5cm.
+Cho đường thẳng d là đường trung trực của đoạn thẳng AB. Lấy điểm M không thuộc d.
+Cho đoạn thẳng BC và I là trung điểm. Trên đường trung trực của đoạn thẳng BC lấy điểm A khác I.
+Cho hình chữ nhật ABCD, đường trung trực của AC cắt AB tại E, cắt CD tại F.
+Cho hình thang ABCD (AB // CD). Đường trung trực của AD cắt CD tại E.
+Cho đường tròn (O), dây AB. Đường trung trực của AB cắt đường tròn tại M và N.
+Cho tam giác ABC nội tiếp đường tròn (O). Đường trung trực của BC cắt cung nhỏ BC tại M.
+Cho đường trung trực d của đoạn thẳng AB, M là một điểm thuộc d, MA cắt đường thẳng qua B song song với d tại N.
+Cho tam giác ABC, trung tuyến AM. Đường trung trực của AM cắt AB tại E và AC tại F.
+Cho hình chóp S.ABC có SA vuông góc với đáy, O là giao điểm ba đường trung trực của tam giác ABC.
+Cho hình chóp đều S.ABC, H là giao điểm ba đường cao của tam giác ABC.
+Từ điểm A nằm ngoài đường thẳng d kẻ đường thẳng vuông góc với d.
+Cho tam giác ABC. Qua A vẽ đường thẳng song song với BC, qua B vẽ đường thẳng song song với AC, hai đường thẳng này cắt nhau tại D.
+Cho tam giác ABC nội tiếp đường tròn (O). Tia AO cắt đường tròn tại D.
+Cho tam giác ABC nội tiếp đường tròn (O). Tia phân giác góc A cắt đường tròn tại D.
+Cho tam giác ABC nội tiếp đường tròn (O). Tia phân giác góc A cắt cung BC tại D.
+Cho góc xOy. Trên tia Ox lấy điểm A, trên tia Oy lấy điểm B sao cho OA = OB.
+Cho góc xOy. Trên Ox lấy A, trên Oy lấy B sao cho OA = OB.
+Cho góc xOy và Oz là tia phân giác của góc xOy. Trên Ox lấy A, trên Oy lấy B sao cho OA = OB.
+Cho góc xOy và Oz là tia phân giác của nó. Trên Ox lấy A, trên Oy lấy B sao cho OA = 2OB.
+Cho đường tròn (O) và dây BC. Đường trung trực của BC cắt cung lớn BC tại A.
+Cho tam giác ABC nội tiếp đường tròn (O), đường cao AD cắt đường tròn tại K, trực tâm H.
+Cho góc xOy, A ∈ Ox, B ∈ Oy sao cho OA = OB. Đường thẳng qua A vuông góc với Ox cắt đường thẳng qua B vuông góc với Oy tại M.
+Cho $\triangle ABC$ nhọn nội tiếp $(O)$. Tia phân giác của $\widehat{BAC}$ cắt $BC$ tại $D$ và cắt đường tròn tại $E$.
+Cho $\triangle ABC$ có $AB < AC$, $AD$ là đường phân giác. Trên $AC$ lấy $E$ sao cho $AE = AB$. Gọi $K$ là giao điểm của $DE$ và $AB$.
+Cho $\widehat{xOy}$ nhọn. Trên $Ox$ lấy $A, B$ ($A$ nằm giữa $O$ và $B$), trên $Oy$ lấy $C, D$ sao cho $OA = OC$, $OB = OD$. Gọi $I$ là giao điểm của $AD$ và $BC$.
+Cho $\triangle ABC$, $M$ là trung điểm $BC$. Trên tia đối của tia $MA$ lấy $D$ sao cho $MD = MA$.
+Cho $\triangle ABC$ vuông tại $A$, đường cao $AH$. Kẻ $HD \perp AB$, $HE \perp AC$. $DE$ cắt $AH$ tại $O$.
+Cho $\triangle ABC$ đều. Trên $AB, BC, CA$ lấy $D, E, F$ sao cho $AD = BE = CF$.
+Cho góc xOy, tia Oz là tia phân giác. Lấy $A \in Ox$, $B \in Oy$ sao cho $OA = OB$; $M \in Oz$.
+Cho đoạn thẳng AB, O là trung điểm. Trên hai nửa mặt phẳng đối nhau bờ AB vẽ tia Ax và By song song với nhau.
+Cho hai đoạn thẳng AB và CD cắt nhau tại trung điểm O của mỗi đoạn.
+Cho đoạn thẳng AB. Vẽ cung tròn tâm A và cung tròn tâm B có cùng bán kính cắt nhau tại C và D.
+Cho tam giác ABC, đường thẳng d là đường trung trực của AC, d cắt BC tại E.
+Cho tam giác ABC có hai đường trung tuyến BE và CF cắt nhau tại G, tia AG cắt BC tại M.
+Cho hai đoạn thẳng AB và CD cắt nhau tại O.
+Cho hai đoạn thẳng AB và CD cắt nhau tại O sao cho O là trung điểm của mỗi đoạn thẳng.
+Cho hai đường thẳng AB và CD cắt nhau tại O.
+Qua điểm A trên cạnh Ox của góc xOy kẻ đường thẳng song song với Oy.
+Cho tam giác ABC. Từ điểm M trên cạnh BC kẻ đường thẳng song song với AB cắt AC tại N.
+Cho tam giác ABC, D là trung điểm của AB. Qua điểm D kẻ đường thẳng song song với BC cắt AC tại E.
+Cho tam giác ABC có góc A tù. Kẻ đường cao BH.
+Cho tam giác ABC có góc A = 120 độ. Kẻ đường cao BH.
+Cho $\triangle ABC$ có $\widehat{A} = 100^\circ$, $\widehat{B} = 30^\circ$.
+Cho hai đường tròn (O) và (O') cắt nhau tại A và B. Qua A kẻ đường thẳng cắt (O) tại C và (O') tại D.
+Cho tam giác ABC. Qua A kẻ đường thẳng cắt BC tại D.
+Cho hình bình hành ABCD tâm O. Qua O kẻ một đường thẳng cắt AB tại E, cắt CD tại F.
+Cho đường tròn (O) và điểm M nằm ngoài. Qua M kẻ đường thẳng cắt đường tròn tại A và B.
+Cho tam giác ABC, G là trọng tâm. Qua G vẽ đường thẳng bất kỳ cắt AB, AC lần lượt tại M và N.

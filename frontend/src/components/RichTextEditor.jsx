@@ -1,10 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import Quill from 'quill';
 import katex from 'katex';
 import api, { getUploadUrl } from '../api/axios';
-import { IMAGE_TYPES, insertUploadedImages } from '../utils/editorImages';
+import { IMAGE_TYPES, insertUploadedImages, replaceImage } from '../utils/editorImages';
+import { stickToolbar } from '../utils/stickyToolbar';
+import ImageToolbox from './ImageToolbox';
+import '../styles/image-toolbox.css';
 import 'quill/dist/quill.snow.css';
 import 'katex/dist/katex.min.css';
+
+// The drawing engine is loaded only when someone opens it.
+const GeometryDialog = lazy(() => import('./GeometryDialog'));
 
 // Quill formula module requires window.katex
 if (typeof window !== 'undefined') window.katex = katex;
@@ -13,6 +19,25 @@ if (typeof window !== 'undefined') window.katex = katex;
 const Align = Quill.import('formats/align');
 Align.whitelist = ['', 'center', 'right', 'justify'];
 Quill.register(Align, true);
+
+// Figures drawn from a statement remember it, so they can be reopened and changed.
+const BaseImage = Quill.import('formats/image');
+class EditorImage extends BaseImage {
+  static formats(node) {
+    const geometry = node.getAttribute('data-geometry');
+    return { ...super.formats(node), ...(geometry && { geometry }) };
+  }
+  format(name, value) {
+    if (name !== 'geometry') super.format(name, value);
+    else if (value) this.domNode.setAttribute('data-geometry', value);
+    else this.domNode.removeAttribute('data-geometry');
+  }
+}
+Quill.register(EditorImage, true);
+
+function readGeometry(value) {
+  try { const saved = JSON.parse(decodeURIComponent(value)); return typeof saved?.text === 'string' ? saved : null; } catch { return null; }
+}
 
 function preserveTableCell(_cell, delta) {
   const lastInsert = delta.ops.at(-1)?.insert;
@@ -25,6 +50,9 @@ export default function RichTextEditor({ value, onChange, onUploadingChange, all
   const quillRef = useRef(null);
   const onChangeRef = useRef(onChange);
   const selectedImageRef = useRef(null);
+  const wrapperRef = useRef(null);
+  const imagesRef = useRef(null);
+  const [geometry, setGeometry] = useState(null);
   const documentVersionRef = useRef(0);
   const [image, setImage] = useState(null);
   const [uploading, setUploading] = useState(0);
@@ -46,6 +74,7 @@ export default function RichTextEditor({ value, onChange, onUploadingChange, all
       displayWidth: Math.round(node.getBoundingClientRect().width),
       alt: node.getAttribute('alt') || '',
       align: quill.getFormat(index, 1).align || '',
+      geometry: node.getAttribute('data-geometry') || '',
     });
   };
 
@@ -71,6 +100,26 @@ export default function RichTextEditor({ value, onChange, onUploadingChange, all
     selectImage(null);
   };
 
+  const pickReplacement = () => {
+    const node = selectedImageRef.current, input = document.createElement('input');
+    input.type = 'file';
+    input.accept = IMAGE_TYPES.join(',');
+    input.onchange = () => { if (input.files?.[0]) imagesRef.current?.replace(node, input.files[0], { geometry: false }).catch(() => {}); };
+    input.click();
+  };
+
+  const saveGeometry = ({ file, width, alt, geometry: data }) => geometry.node
+    ? imagesRef.current.replace(geometry.node, file, { alt, geometry: data })
+    : imagesRef.current.insert(geometry.range, [file], { width, alt, geometry: data });
+
+  // Clicking anywhere outside the editor puts the toolbox away.
+  useEffect(() => {
+    if (!image) return undefined;
+    const leave = event => { if (!wrapperRef.current?.contains(event.target) && !event.target.closest?.('dialog')) selectImage(null); };
+    document.addEventListener('pointerdown', leave);
+    return () => document.removeEventListener('pointerdown', leave);
+  }, [Boolean(image)]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Luôn giữ onChangeRef trỏ đến hàm onChange mới nhất (tránh stale closure)
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -83,23 +132,43 @@ export default function RichTextEditor({ value, onChange, onUploadingChange, all
     containerRef.current.innerHTML = '';
 
     let quill;
-    const uploadImages = async (range, files) => {
+    const uploadOne = async file => {
+      const formData = new FormData();
+      formData.append('file', file);
+      const { data } = await api.post('/upload/image', formData);
+      return getUploadUrl(data.url);
+    };
+    const whileUploading = async work => {
       const version = documentVersionRef.current;
       const isActive = () => quillRef.current === quill && documentVersionRef.current === version;
       setUploading(count => count + 1);
       setUploadError('');
       try {
-        await insertUploadedImages(quill, range, files, async file => {
-          const formData = new FormData();
-          formData.append('file', file);
-          const { data } = await api.post('/upload/image', formData);
-          return getUploadUrl(data.url);
-        }, isActive);
+        await work(isActive);
       } catch (error) {
         if (isActive()) setUploadError(error.response?.data?.message || error.message || 'Không tải được ảnh. Vui lòng thử lại.');
+        throw error;
       } finally {
         if (quillRef.current === quill) setUploading(count => Math.max(0, count - 1));
       }
+    };
+    const insertImages = (range, files, attributes) => whileUploading(isActive => insertUploadedImages(quill, range, files, uploadOne, isActive, attributes));
+    const uploadImages = (range, files) => insertImages(range, files).catch(() => {});
+    imagesRef.current = {
+      insert: insertImages,
+      replace: (node, file, changes) => whileUploading(async isActive => {
+        if (!IMAGE_TYPES.includes(file.type)) throw new Error('Chỉ chấp nhận ảnh JPG, PNG, GIF hoặc WebP.');
+        if (file.size > 5 * 1024 * 1024) throw new Error('Mỗi ảnh cần nhỏ hơn hoặc bằng 5 MB.');
+        const url = await uploadOne(file);
+        if (!isActive()) return;
+        // The picture may have been removed while the new one was being sent.
+        if (!quill.root.contains(node)) throw new Error('Hình cần thay không còn trong bài.');
+        const index = quill.getIndex(Quill.find(node));
+        const kept = { width: node.getAttribute('width'), alt: node.getAttribute('alt'), geometry: node.getAttribute('data-geometry'), ...changes };
+        replaceImage(quill, index, url, Object.fromEntries(Object.entries(kept).filter(([, v]) => v)));
+        quill.setSelection(index, 1, 'silent');
+        selectImage(quill.getLeaf(index + 1)[0].domNode);
+      }),
     };
 
     quill = new Quill(containerRef.current, {
@@ -121,7 +190,7 @@ export default function RichTextEditor({ value, onChange, onUploadingChange, all
             [{ list: 'ordered' }, { list: 'bullet' }, { list: 'check' }],
             [{ script: 'sub' }, { script: 'super' }],
             [{ color: [] }, { background: [] }],
-            ['link', 'image', 'video'],
+            ['link', 'image', 'geometry', 'video'],
             ['formula'],
             ...(allowTables ? [['table']] : []),
             ['clean'],
@@ -142,6 +211,12 @@ export default function RichTextEditor({ value, onChange, onUploadingChange, all
               }
               table.insertTable(Number(match[1]), Number(match[2]));
             },
+            geometry: () => {
+              const range = quill.getSelection(true) || { index: quill.getLength() - 1, length: 0 };
+              // Selected text is taken as the statement; the figure goes below it instead of replacing it.
+              const draft = quill.getContents(range.index, range.length).ops.map(({ insert }) => typeof insert === 'string' ? insert : insert.formula ? `$${insert.formula}$` : '').join('').trim();
+              setGeometry({ range: { index: range.index + range.length, length: 0 }, draft });
+            },
             image: () => {
               const input = document.createElement('input');
               input.type = 'file';
@@ -159,6 +234,10 @@ export default function RichTextEditor({ value, onChange, onUploadingChange, all
       },
     });
     quillRef.current = quill;
+    const drawButton = quill.getModule('toolbar').container.querySelector('.ql-geometry');
+    drawButton.textContent = 'Hình học';
+    drawButton.title = 'Vẽ hình từ đề bài rồi chèn vào';
+    drawButton.setAttribute('aria-label', 'Chèn hình học');
     if (allowTables) {
       const button = quill.getModule('toolbar').container.querySelector('.ql-table');
       button.textContent = 'Bảng';
@@ -191,17 +270,21 @@ export default function RichTextEditor({ value, onChange, onUploadingChange, all
     };
     const handleSelection = range => {
       if (!range) return;
-      const [leaf] = quill.getLeaf(range.index);
+      // Only when the picture itself is selected, not when the caret merely stands beside it.
+      const leaf = range.length === 1 ? quill.getLeaf(range.index + 1)[0] : null;
       selectImage(leaf?.domNode instanceof HTMLImageElement ? leaf.domNode : null);
     };
     quill.root.addEventListener('click', handleImageClick);
     quill.on('selection-change', handleSelection);
+    const unstickToolbar = stickToolbar(quill);
 
     return () => {
+      unstickToolbar();
       quill.off('text-change', handleChange);
       quill.off('selection-change', handleSelection);
       quill.root.removeEventListener('click', handleImageClick);
       selectedImageRef.current = null;
+      imagesRef.current = null;
       quill.getModule('toolbar').container.remove();
       quillRef.current = null;
       containerRef.current?.replaceChildren();
@@ -224,52 +307,20 @@ export default function RichTextEditor({ value, onChange, onUploadingChange, all
   }, [value]);
 
   return (
-    <div className="rich-text-editor">
+    <div ref={wrapperRef} className="rich-text-editor" onKeyDown={event => { if (event.key === 'Escape' && image) selectImage(null); }}>
       <div className="editor-image-help">
-        <span>Ảnh: bấm nút hình ảnh, dán bằng Ctrl+V hoặc kéo thả. Bấm vào ảnh để chỉnh kích thước và căn lề. Dùng Ctrl+X / Ctrl+V để chuyển ảnh đến vị trí con trỏ.</span>
+        <span>Ảnh: bấm nút hình ảnh, dán bằng Ctrl+V hoặc kéo thả. Bấm <strong>Hình học</strong> để vẽ hình từ đề bài. Bấm vào hình để hiện thanh chỉnh ngay tại hình, kéo góc để đổi kích thước. Dùng Ctrl+X / Ctrl+V để chuyển ảnh đến vị trí con trỏ.</span>
         {uploading > 0 && <span role="status">Đang tải ảnh… Vui lòng chờ ảnh hiện trước khi lưu bài.</span>}
         {uploadError && <span role="alert" className="text-red-600">{uploadError}</span>}
       </div>
-      {image && (
-        <div className="editor-image-controls" role="group" aria-label="Chỉnh ảnh đã chọn" onMouseDown={event => {
-          if (event.target.closest('button')) event.preventDefault();
-        }}>
-          <strong>Ảnh đã chọn</strong>
-          <label>Chiều rộng (px)
-            <input type="number" min="32" max="2400" value={image.widthInput ?? (image.width.endsWith('%') ? image.displayWidth : image.width || image.displayWidth)}
-              onChange={event => {
-                setImage(current => ({ ...current, widthInput: event.target.value }));
-              }}
-              onBlur={event => {
-                const width = Number(event.target.value);
-                if (width >= 32 && width <= 2400) resizeImage(String(width));
-                else selectImage(selectedImageRef.current);
-              }}
-              onKeyDown={event => {
-                if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
-              }} />
-          </label>
-          <label>Kích thước
-            <input type="range" aria-label="Kéo để đổi chiều rộng ảnh" min="32" max="1200"
-              value={Math.min(1200, image.displayWidth || 32)} onChange={event => resizeImage(event.target.value)} />
-          </label>
-          {[25, 50, 75, 100].map(size => <button type="button" key={size} onClick={() => resizeImage(`${size}%`)}>{size}%</button>)}
-          <button type="button" onClick={() => resizeImage(false)}>Cỡ gốc</button>
-          {[['', 'Trái'], ['center', 'Giữa'], ['right', 'Phải']].map(([align, label]) => (
-            <button type="button" key={label} aria-pressed={image.align === align}
-              onClick={() => withImage((quill, index) => quill.formatLine(index, 1, 'align', align || false, 'user'))}>{label}</button>
-          ))}
-          <label>Mô tả ảnh
-            <input type="text" value={image.alt} placeholder="Mô tả nội dung hình"
-              onChange={event => withImage((quill, index) => quill.formatText(index, 1, 'alt', event.target.value, 'user'))} />
-          </label>
-          <button type="button" onClick={() => addTextLine(true)}>Viết phía trên</button>
-          <button type="button" onClick={() => addTextLine(false)}>Viết phía dưới</button>
-          <button type="button" onClick={() => withImage((quill, index) => quill.deleteText(index, 1, 'user'))}>Xóa ảnh</button>
-          <button type="button" onClick={() => selectImage(null)}>Đóng</button>
-        </div>
-      )}
       <div ref={containerRef} className="bg-white rounded-lg border border-gray-300" />
+      {image && selectedImageRef.current && <ImageToolbox node={selectedImageRef.current} image={image} wrapper={wrapperRef}
+        onResize={resizeImage} onLine={addTextLine} onReplace={pickReplacement} onClose={() => selectImage(null)}
+        onAlign={align => withImage((quill, index) => quill.formatLine(index, 1, 'align', align || false, 'user'))}
+        onAlt={alt => withImage((quill, index) => quill.formatText(index, 1, 'alt', alt, 'user'))}
+        onDelete={() => withImage((quill, index) => quill.deleteText(index, 1, 'user'))}
+        onEditGeometry={() => setGeometry({ node: selectedImageRef.current, initial: readGeometry(image.geometry) })} />}
+      {geometry && <Suspense fallback={null}><GeometryDialog initial={geometry.initial} draft={geometry.draft} onInsert={saveGeometry} onClose={() => setGeometry(null)} /></Suspense>}
       <p className="text-xs text-gray-400 mt-2">
         <strong>Công thức toán:</strong> Dùng <code className="bg-gray-100 px-1 rounded">{'$x^2 + y^2$'}</code> cho công thức nội tuyến,{' '}
         <code className="bg-gray-100 px-1 rounded">{'$$\\sum_{i=1}^n x_i$$'}</code> cho công thức khối.
@@ -279,20 +330,8 @@ export default function RichTextEditor({ value, onChange, onUploadingChange, all
         .rich-text-editor .editor-image-help {
           display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; font-size: 13px; color: #64748b;
         }
-        .rich-text-editor .editor-image-controls {
-          display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-          padding: 12px; margin-bottom: 10px; border: 1px solid #93c5fd;
-          border-radius: 8px; background: #eff6ff; font-size: 13px;
-        }
-        .rich-text-editor .editor-image-controls label { display: flex; align-items: center; gap: 6px; }
-        .rich-text-editor .editor-image-controls input { min-width: 0; border: 1px solid #cbd5e1; border-radius: 4px; padding: 4px; }
-        .rich-text-editor .editor-image-controls input[type=number] { width: 76px; }
-        .rich-text-editor .editor-image-controls input[type=text] { width: 180px; }
-        .rich-text-editor .editor-image-controls button { border: 1px solid #cbd5e1; border-radius: 4px; background: white; padding: 4px 8px; }
-        .rich-text-editor .editor-image-controls button:hover,
-        .rich-text-editor .editor-image-controls button[aria-pressed=true] { background: #dbeafe; border-color: #2563eb; }
         .rich-text-editor .ql-editor img { cursor: pointer; }
-        .rich-text-editor .ql-toolbar button.ql-table { width: auto; }
+        .rich-text-editor .ql-toolbar :is(button.ql-table, button.ql-geometry) { width: auto; }
         .ql-toolbar {
           border: 1px solid #d1d5db;
           border-bottom: none;

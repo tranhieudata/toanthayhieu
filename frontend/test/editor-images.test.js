@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Delta from 'quill-delta';
-import { insertUploadedImages } from '../src/utils/editorImages.js';
+import { insertUploadedImages, replaceImage } from '../src/utils/editorImages.js';
+import { fitToolbox, resizedWidth } from '../src/utils/imageToolbox.js';
 
 const image = { type: 'image/png', size: 100 };
 
@@ -106,4 +107,28 @@ test('unsupported files and oversized images fail before making network requests
     assert.equal(quill.changes.length, 0);
     assert.equal(quill.listenerCount, 0);
   }
+});
+
+test('a drawn figure keeps its size and statement, and is replaced in place', async () => {
+  const quill = editor('a\n');
+  await insertUploadedImages(quill, { index: 0, length: 0 }, [image], async () => '/uploads/1', undefined, { width: '300', geometry: 'x' });
+  assert.deepEqual(quill.contents.ops[0], { insert: { image: '/uploads/1' }, attributes: { width: '300', geometry: 'x' } });
+  replaceImage(quill, 0, '/uploads/2', { width: '300' });
+  assert.deepEqual(quill.contents.ops, [{ insert: { image: '/uploads/2' }, attributes: { width: '300' } }, { insert: '\na\n' }]);
+});
+
+test('the toolbox sits by the picture and stays inside the editor', () => {
+  const page = { left: 100, right: 900, top: 50 }, bar = { width: 500, height: 40 }, pic = (left, top, w, h) => ({ left, top, width: w, bottom: top + h });
+  assert.deepEqual(fitToolbox(pic(300, 400, 200, 100), bar, page, 800), { left: 150, top: 348 });
+  assert.deepEqual(fitToolbox(pic(110, 60, 100, 100), bar, page, 800), { left: 100, top: 172 });
+  const tall = fitToolbox(pic(300, -500, 200, 2000), bar, page, 800);
+  assert.equal(tall.top, 58);
+});
+
+test('dragging a corner respects alignment and the page width', () => {
+  assert.equal(resizedWidth({ side: 1, width: 200, max: 700 }, 50, ''), 250);
+  assert.equal(resizedWidth({ side: -1, width: 200, max: 700 }, -50, 'right'), 250);
+  assert.equal(resizedWidth({ side: 1, width: 200, max: 700 }, 50, 'center'), 300);
+  assert.equal(resizedWidth({ side: 1, width: 200, max: 700 }, 900, ''), 700);
+  assert.equal(resizedWidth({ side: 1, width: 200, max: 700 }, -900, ''), 32);
 });

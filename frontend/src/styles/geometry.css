@@ -1,0 +1,50 @@
+.geometry-page .study-content { max-width: 1280px; }
+.geometry-layout { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 22px; align-items: start; }
+.geometry-input { display: flex; flex-direction: column; gap: 9px; }
+.geometry-input > label { font-size: var(--font-size-ui); font-weight: 650; }
+.geometry-input > label:not(:first-child) { margin-top: 9px; }
+.geometry-input :is(select, textarea) { width: 100%; padding: 12px 14px; border: 1px solid var(--study-border); border-radius: 15px; background: var(--study-bg); color: var(--study-text); }
+.geometry-input textarea { resize: vertical; min-height: 190px; line-height: 1.65; }
+.geometry-help { font-size: var(--font-size-small); color: var(--study-muted); }
+.geometry-generate { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; }
+.geometry-warnings { display: flex; gap: 10px; margin-top: 8px; padding: 13px 15px; border-radius: 15px; background: var(--theme-danger-bg); color: var(--theme-danger-text); font-size: var(--font-size-ui); }
+.geometry-warnings svg { flex-shrink: 0; margin-top: 4px; }
+.geometry-warnings p + p { margin-top: 6px; }
+.geometry-page .geometry-output { padding: 16px; }
+.geometry-stage { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--study-border); background: #fff; user-select: none; -webkit-user-select: none; }
+.geometry-page[data-theme='dark'] .geometry-stage { background: #19191c; }
+.geometry-stage svg { display: block; width: 100%; height: auto; max-height: 68vh; }
+/* Sideways drags turn the solid; vertical swipes still scroll the page on phones. */
+.geometry-stage.is-3d { cursor: grab; touch-action: pan-y; }
+.geometry-stage.is-3d:active { cursor: grabbing; }
+.geometry-stage:focus-visible, .geometry-output button:focus-visible { outline: 3px solid var(--study-accent); outline-offset: 2px; }
+.geometry-empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--study-muted); }
+.geometry-tools, .geometry-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 13px; }
+.geometry-spacer { flex: 1; }
+.geometry-tools button, .geometry-steps-head button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 8px 13px; border-radius: 13px; border: 1px solid var(--study-border); background: var(--study-raised); color: var(--study-text); font-size: var(--font-size-ui); font-weight: 600; }
+.geometry-tools button:hover:not(:disabled), .geometry-steps-head button:hover { border-color: var(--study-accent); }
+.geometry-tools button[aria-pressed='true'] { background: #ffda45; border-color: #ffda45; color: #252214; }
+.geometry-tools button:disabled { opacity: .5; cursor: not-allowed; }
+.geometry-options { gap: 8px 22px; padding: 0 4px; font-size: var(--font-size-ui); }
+.geometry-options label { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+.geometry-options input { width: 17px; height: 17px; }
+.geometry-steps { margin-top: 14px; padding: 16px 4px 0; border-top: 1px solid var(--study-border); }
+.geometry-steps-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+.geometry-steps h2 { font-size: 1rem; font-weight: 700; }
+.geometry-steps li button { display: flex; align-items: baseline; gap: 11px; width: 100%; padding: 8px 10px; border-radius: 11px; text-align: left; font-size: var(--font-size-ui); color: var(--study-text); }
+.geometry-steps li button:hover { background: var(--study-raised); }
+.geometry-steps li button[aria-current='step'] { background: var(--study-warm); }
+.geometry-steps li button.is-later { color: var(--study-muted); }
+.geometry-steps li span { flex-shrink: 0; min-width: 1.3em; font-weight: 700; color: var(--study-accent); }
+@media (max-width: 899px) {
+  .geometry-layout { grid-template-columns: minmax(0, 1fr); }
+  .geometry-input textarea { min-height: 150px; }
+}
+@media (max-width: 480px) {
+  .geometry-page .geometry-output { padding: 10px; }
+  .geometry-spacer { display: none; }
+}
+.geometry-preview { padding: 12px 14px; border: 1px dashed var(--study-border); border-radius: 15px; font-size: var(--font-size-ui); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto; }
+.geometry-pace { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 12px; font-size: var(--font-size-ui); color: var(--study-muted); }
+.geometry-pace input { flex: 1; min-width: 130px; max-width: 280px; min-height: 32px; accent-color: #e0b000; }
+.geometry-pace output { min-width: 4.6em; font-weight: 700; color: var(--study-text); }
