@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { FiAlertCircle, FiBox, FiDownload, FiImage, FiMaximize, FiPause, FiPlay, FiRotateCw, FiZoomIn, FiZoomOut } from 'react-icons/fi';
+import { FiAlertCircle, FiBox, FiCrosshair, FiDownload, FiImage, FiMaximize, FiMinimize, FiPause, FiPlay, FiRotateCw, FiZoomIn, FiZoomOut } from 'react-icons/fi';
 import Navbar from '../components/Navbar';
 import ReviewText from '../components/ReviewText';
 import { StudyPageHeading } from '../components/StudyPageHeading';
@@ -26,12 +26,13 @@ function saveFile(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function GeometryPage() {
+export default function GeometryPage({ embedded = false }) {
   const { theme } = useTheme();
   const [text, setText] = useState(() => readDraft() || EXAMPLES[0].text);
   const [source, setSource] = useState(text);
   const [options, setOptions] = useState({ faces: true, values: true, hidden: true });
   const [spinning, setSpinning] = useState(false);
+  const [full, setFull] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [step, setStep] = useState(Infinity);
   const [seconds, setSeconds] = useState(readSeconds);
@@ -41,7 +42,7 @@ export default function GeometryPage() {
   const ready = isDrawable(compiled);
   const total = figure.steps.length;
 
-  const svg = useRef(null), stage = useRef(null), frame = useRef(0), pointers = useRef(new Map());
+  const output = useRef(null), svg = useRef(null), stage = useRef(null), frame = useRef(0), pointers = useRef(new Map());
   const view = useRef({ yaw: 0, pitch: 0.33, zoom: 1, progress: Infinity });
 
   // The picture is written straight into the SVG: turning it never re-renders React.
@@ -63,7 +64,7 @@ export default function GeometryPage() {
   }, [paint, step]);
 
   useEffect(() => {
-    const watcher = new ResizeObserver(([entry]) => { view.current.textScale = clamp(600 / Math.max(1, entry.contentRect.width), 1, 1.7); request(); });
+    const watcher = new ResizeObserver(([entry]) => { view.current.textScale = clamp(600 / Math.max(1, Math.min(entry.contentRect.width, entry.contentRect.height * 4 / 3)), 1, 1.7); request(); });
     watcher.observe(stage.current);
     return () => watcher.disconnect();
   }, [request]);
@@ -119,6 +120,22 @@ export default function GeometryPage() {
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
   });
+  // The class alone already covers the page: iPhones have no fullscreen for page parts.
+  const toggleFull = () => {
+    if (full) { if (document.fullscreenElement) document.exitFullscreen(); setFull(false); return; }
+    // Holds the page's height while the picture is lifted out, so closing returns to the same place.
+    output.current.parentElement.style.minHeight = `${output.current.parentElement.offsetHeight}px`;
+    setFull(true);
+    output.current.requestFullscreen?.()?.catch(() => { /* refused: the covering view stays */ });
+  };
+  useEffect(() => {
+    if (!full) return undefined;
+    const layout = output.current.parentElement;
+    const change = () => { if (!document.fullscreenElement) setFull(false); };
+    const escape = event => { if (event.key === 'Escape' && !document.fullscreenElement) setFull(false); };
+    document.addEventListener('fullscreenchange', change); window.addEventListener('keydown', escape);
+    return () => { layout.style.minHeight = ''; document.removeEventListener('fullscreenchange', change); window.removeEventListener('keydown', escape); };
+  }, [full]);
   const pointerDown = event => { event.currentTarget.setPointerCapture(event.pointerId); pointers.current.set(event.pointerId, [event.clientX, event.clientY]); if (figure.is3D) setSpinning(false); };
   const pointerMove = event => {
     const map = pointers.current, old = map.get(event.pointerId);
@@ -169,9 +186,10 @@ export default function GeometryPage() {
   const formulaText = useMemo(() => /\$|\\[([]/.test(text) ? text.replace(/\\\(|\\\)/g, '$').replace(/\\\[|\\\]/g, '$$$$') : '', [text]);
   const toggle = key => setOptions(old => ({ ...old, [key]: !old[key] }));
 
-  return <div className="study-page geometry-page" data-theme={theme}>
-    <Navbar />
-    <main className="study-content">
+  const Content = embedded ? 'div' : 'main'; // The admin layout already has a <main> and its own navigation.
+  return <div className={`study-page geometry-page ${embedded ? 'is-embedded' : ''}`} data-theme={theme}>
+    {!embedded && <Navbar />}
+    <Content className="study-content">
       <StudyPageHeading icon={FiBox} eyebrow="GÕ ĐỀ BÀI. THẤY NGAY HÌNH." title="Mô phỏng hình học." description="Nhập nội dung hình học bằng tiếng Việt, hình được dựng ngay trên máy của bạn. Hình không gian có thể xoay để nhìn từ mọi phía." />
       <div className="geometry-layout">
         <section className="study-panel geometry-input" aria-label="Nội dung hình học">
@@ -188,7 +206,7 @@ export default function GeometryPage() {
           {figure.warnings.length > 0 && <div className="geometry-warnings" role="status"><FiAlertCircle aria-hidden="true" /><div>{figure.warnings.map(w => <p key={w}>{w}</p>)}</div></div>}
         </section>
 
-        <section className="study-panel geometry-output" aria-label="Hình vẽ">
+        <section ref={output} className={`study-panel geometry-output ${full ? 'is-full' : ''}`} aria-label="Hình vẽ">
           <div ref={stage} className={`geometry-stage ${figure.is3D ? 'is-3d' : ''}`} tabIndex={0} role="group" aria-label={figure.is3D ? 'Hình không gian. Kéo hoặc dùng phím mũi tên để xoay, phím cộng và trừ để phóng to, thu nhỏ.' : 'Hình phẳng. Dùng phím cộng và trừ để phóng to, thu nhỏ.'}
             onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onKeyDown={keyDown}>
             <svg ref={svg} viewBox="0 0 800 600" role="img" aria-label={figure.steps.join('. ') || 'Chưa có hình'} />
@@ -198,7 +216,8 @@ export default function GeometryPage() {
             {figure.is3D && <button type="button" aria-pressed={spinning} onClick={() => setSpinning(v => !v)} disabled={!ready}><FiRotateCw aria-hidden="true" /> Tự xoay</button>}
             <button type="button" onClick={() => zoom(1.2)} disabled={!ready} aria-label="Phóng to" title="Phóng to"><FiZoomIn /></button>
             <button type="button" onClick={() => zoom(1 / 1.2)} disabled={!ready} aria-label="Thu nhỏ" title="Thu nhỏ"><FiZoomOut /></button>
-            <button type="button" onClick={reset} disabled={!ready} aria-label="Về góc nhìn ban đầu" title="Về góc nhìn ban đầu"><FiMaximize /></button>
+            <button type="button" onClick={reset} disabled={!ready} aria-label="Về góc nhìn ban đầu" title="Về góc nhìn ban đầu"><FiCrosshair /></button>
+            <button type="button" onClick={toggleFull} disabled={!ready && !full}>{full ? <><FiMinimize aria-hidden="true" /> Thoát (Esc)</> : <><FiMaximize aria-hidden="true" /> Toàn màn hình</>}</button>
             <span className="geometry-spacer" />
             <button type="button" onClick={() => exportImage('png')} disabled={!ready}><FiImage aria-hidden="true" /> Tải PNG</button>
             <button type="button" onClick={() => exportImage('svg')} disabled={!ready}><FiDownload aria-hidden="true" /> Tải SVG</button>
@@ -215,6 +234,6 @@ export default function GeometryPage() {
           </div>}
         </section>
       </div>
-    </main>
+    </Content>
   </div>;
 }

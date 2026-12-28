@@ -19,7 +19,8 @@ export default function Navbar({ homeNavigation = false }) {
     { to: '/dashboard', label: 'Tổng quan', icon: FiHome, active: location.pathname === '/dashboard' && location.hash !== '#my-classes' },
     { to: '/community', label: 'Cộng đồng', icon: FiHeart, active: location.pathname.startsWith('/community') },
     { to: '/new', label: 'Bài viết', icon: FiBookOpen, active: location.pathname.startsWith('/new') },
-    { to: '/mo-phong', label: 'Mô phỏng', icon: FiBox, active: location.pathname === '/mo-phong' },
+    // Admins open it from the admin sidebar.
+    ...(!isAdmin ? [{ to: '/mo-phong', label: 'Mô phỏng', icon: FiBox, active: location.pathname === '/mo-phong' }] : []),
     ...(!isAdmin ? [{ to: '/homeworks', label: 'Bài tập', icon: FiBookOpen, active: location.pathname.startsWith('/homeworks') }] : []),
     { to: '/classes', label: 'Lớp học', icon: FiLayers, active: location.pathname === '/classes' || location.pathname.startsWith('/class/') || location.pathname.startsWith('/lesson') },
     ...(!isAdmin ? [{ to: '/dashboard#my-classes', label: 'Lớp học của tôi', icon: FiUsers, active: location.pathname === '/dashboard' && location.hash === '#my-classes' }] : []),

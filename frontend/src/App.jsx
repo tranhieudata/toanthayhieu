@@ -50,6 +50,7 @@ import StudentExamDetailPage from './pages/StudentExamDetailPage';
 
 // Loaded only when somebody opens the simulator, so other pages stay as light as before.
 const GeometryPage = lazy(() => import('./pages/GeometryPage'));
+const Simulator = props => <Suspense fallback={<div role="status" aria-label="Đang tải trang mô phỏng" className="flex items-center justify-center h-screen"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div></div>}><GeometryPage {...props} /></Suspense>;
 
 const LegacyExamGradeRedirect = () => {
   const { id } = useParams();
@@ -107,7 +108,7 @@ function App() {
           <Route path="/new/write" element={<AdminRoute><AdminArticleEditor /></AdminRoute>} />
           <Route path="/new/:slug/edit" element={<AdminRoute><AdminArticleEditor /></AdminRoute>} />
           <Route path="/new/:slug" element={<ArticlePage />} />
-          <Route path="/mo-phong" element={<Suspense fallback={<div role="status" aria-label="Đang tải trang mô phỏng" className="flex items-center justify-center h-screen"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div></div>}><GeometryPage /></Suspense>} />
+          <Route path="/mo-phong" element={<Simulator />} />
           <Route path="/print/homework/:token" element={<PublicHomeworkPrintPage />} />
           <Route path="/print/exam/:token" element={<PublicHomeworkPrintPage source="exam" />} />
           <Route path="/courses/:id" element={<CourseDetailPage />} />
@@ -138,6 +139,7 @@ function App() {
             <Route path="exams/new" element={<AdminExamEditor />} />
             <Route path="exams/:id/edit" element={<AdminExamEditor />} />
             <Route path="exams/:id/grade" element={<LegacyExamGradeRedirect />} />
+            <Route path="mo-phong" element={<Simulator embedded />} />
             <Route path="exam-grading" element={<AdminExamGrading />} />
             <Route path="exam-grading/:id" element={<AdminExamGrade />} />
             <Route path="homeworks" element={<AdminHomework />} />
