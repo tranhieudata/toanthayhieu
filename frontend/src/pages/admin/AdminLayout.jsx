@@ -1,112 +1,122 @@
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { FiHome, FiUsers, FiCalendar, FiLogOut, FiMenu, FiCheckSquare, FiFile, FiDollarSign, FiSettings, FiTrendingUp, FiClipboard, FiBookOpen, FiLock, FiBox, FiZap } from 'react-icons/fi';
-import { useState } from 'react';
+import { FiHome, FiUsers, FiCalendar, FiLogOut, FiMenu, FiCheckSquare, FiFile, FiDollarSign, FiSettings, FiTrendingUp, FiClipboard, FiBookOpen, FiBox, FiZap, FiChevronsLeft, FiChevronsRight, FiX, FiUser, FiMessageCircle, FiEdit3, FiLayers } from 'react-icons/fi';
+import { useEffect, useRef, useState } from 'react';
+import '../../styles/admin-hub.css';
 import { NotificationBell } from '../../components/CommunityWidgets';
 import { FriendRequestNotice } from '../../components/CommunityFriends';
 import { useCommunity } from '../../context/CommunityContext';
 import { ThemeToggle } from '../../components/ThemeControls';
 
-const navItems = [
-  { to: '/admin', icon: <FiHome />, label: 'Tổng quan', exact: true },
-  { to: '/admin/assistant', icon: <FiZap />, label: 'Trợ lý AI' },
-  { to: '/admin/content', icon: <FiFile />, label: 'Quản lý nội dung' },
-  { to: '/admin/teaching-sessions', icon: <FiBookOpen />, label: 'Buổi dạy' },
-  { to: '/admin/students', icon: <FiUsers />, label: 'Học sinh' },
-  { to: '/admin/classes', icon: <FiCalendar />, label: 'Lớp học' },
-  { to: '/admin/enrollments', icon: <FiCheckSquare />, label: 'Đơn xét duyệt' },
-  { to: '/admin/exams', icon: <FiClipboard />, label: 'Tạo Đề' },
-  { to: '/admin/mo-phong', icon: <FiBox />, label: 'Mô phỏng' },
-  { to: '/admin/exam-grading', icon: <FiCheckSquare />, label: 'Chấm đề kiểm tra' },
-  { to: '/admin/homeworks', icon: <FiBookOpen />, label: 'Bài tập' },
-  { to: '/admin/tuition', icon: <FiDollarSign />, label: 'Tính học phí' },
-  { to: '/admin/revenue', icon: <FiTrendingUp />, label: 'Sổ doanh thu' },
-  { to: '/admin/settings', icon: <FiSettings />, label: 'Cài đặt' },
-];
-
-const communityLinks = [
-  { to: '/admin/community', icon: <FiUsers />, label: 'Cộng đồng & thử thách' },
-  { to: '/community?tab=friends', icon: <FiUsers />, label: 'Bạn bè & trò chuyện' },
-  { to: '/new?manage=true', icon: <FiFile />, label: 'Bài viết & SEO' },
+const groups = [
+  ['Không gian làm việc', [
+    ['/admin', FiHome, 'Tổng quan'],
+    ['/admin/assistant', FiZap, 'Trợ lý AI'],
+  ]],
+  ['Giảng dạy', [
+    ['/admin/classes', FiLayers, 'Lớp học'],
+    ['/admin/teaching-sessions', FiCalendar, 'Buổi dạy'],
+    ['/admin/content', FiBookOpen, 'Quản lý nội dung'],
+    ['/admin/homeworks', FiFile, 'Bài tập'],
+    ['/admin/exams', FiClipboard, 'Đề kiểm tra'],
+    ['/admin/exam-grading', FiCheckSquare, 'Chấm đề kiểm tra'],
+    ['/admin/mo-phong', FiBox, 'Mô phỏng'],
+  ]],
+  ['Học sinh', [
+    ['/admin/students', FiUsers, 'Học sinh'],
+    ['/admin/enrollments', FiCheckSquare, 'Đơn xét duyệt'],
+    ['/admin/community', FiUsers, 'Cộng đồng & thử thách'],
+    ['/community?tab=friends', FiMessageCircle, 'Bạn bè & trò chuyện'],
+    ['/new?manage=true', FiEdit3, 'Bài viết & SEO'],
+  ]],
+  ['Tài chính', [
+    ['/admin/tuition', FiDollarSign, 'Tính học phí'],
+    ['/admin/revenue', FiTrendingUp, 'Sổ doanh thu'],
+  ]],
+  ['Hệ thống', [
+    ['/admin/settings', FiSettings, 'Cài đặt'],
+    ['/account', FiUser, 'Cài đặt tài khoản'],
+  ]],
 ];
 
 export default function AdminLayout() {
   const { user, logout } = useAuth();
   const { friendships } = useCommunity();
-  const location = useLocation();
+  const { pathname } = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [compact, setCompact] = useState(() => {
+    try { return localStorage.getItem('admin-compact') === 'yes'; } catch { return false; }
+  });
+  const menu = useRef(null);
+  const close = useRef(null);
+  const main = useRef(null);
+  const isContentManager = pathname === '/admin/content';
+  const activePath = pathname.startsWith('/admin/lessons') ? '/admin/content' : pathname;
+  const current = groups.flatMap(([, links]) => links).find(([path]) =>
+    path === activePath || (path !== '/admin' && activePath.startsWith(path + '/')));
 
-  const isContentManager = location.pathname === '/admin/content';
+  useEffect(() => { main.current?.scrollTo(0, 0); }, [pathname]);
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    close.current?.focus();
+    const escape = event => { if (event.key === 'Escape') setSidebarOpen(false); };
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const reset = () => setSidebarOpen(false);
+    desktop.addEventListener('change', reset);
+    window.addEventListener('keydown', escape);
+    return () => {
+      desktop.removeEventListener('change', reset);
+      window.removeEventListener('keydown', escape);
+      if (!desktop.matches) menu.current?.focus();
+    };
+  }, [sidebarOpen]);
 
-  const renderLink = ({ to, icon, label, exact }) => {
-    const active = exact ? location.pathname === to : location.pathname.startsWith(to);
-    return (
-      <Link
-        key={to}
-        to={to}
-        aria-current={active ? 'page' : undefined}
-        onClick={() => setSidebarOpen(false)}
-        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${active ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white'}`}
-      >
-        {icon} {label}
-      </Link>
-    );
-  };
+  function toggleCompact() {
+    setCompact(!compact);
+    try { localStorage.setItem('admin-compact', compact ? 'no' : 'yes'); } catch { /* Optional preference */ }
+  }
 
-  return (
-    <div className="admin-layout flex h-screen bg-gray-100 overflow-hidden">
-      {/* Sidebar */}
-      <aside className={`admin-sidebar fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col bg-gray-900 text-white transform transition-transform duration-300 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 lg:static`}>
-        <div className="shrink-0 p-6 border-b border-gray-700">
-          <Link to="/" className="text-xl font-bold text-blue-400">Toán Thầy Hiếu</Link>
-          <p className="text-xs text-gray-400 mt-1">Quản trị viên</p>
-        </div>
-        <nav className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-          <div className="shrink-0 space-y-1">{navItems.map(renderLink)}</div>
-          <div className="mt-auto shrink-0 space-y-1 border-t border-gray-700 pt-3">
-            {communityLinks.map(renderLink)}
-          </div>
-        </nav>
-        <div className="shrink-0 p-4 border-t border-gray-700">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-sm font-medium">
-              {user?.name?.charAt(0).toUpperCase()}
-            </div>
-            <div>
-              <div className="text-sm font-medium text-white">{user?.name}</div>
-              <div className="text-xs text-gray-400">Admin</div>
-            </div>
-          </div>
-          <Link to="/account" className="flex items-center gap-2 text-gray-400 hover:text-blue-400 text-sm w-full mb-2">
-            <FiSettings /> Cài đặt tài khoản
-          </Link>
-          <button onClick={logout} className="flex items-center gap-2 text-gray-400 hover:text-red-400 text-sm w-full">
-            <FiLogOut /> Đăng xuất
-          </button>
-        </div>
-      </aside>
-
-      {/* Overlay */}
-      {sidebarOpen && <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={() => setSidebarOpen(false)} />}
-
-      {/* Main */}
-      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        <header className={`bg-white shadow-sm flex items-center gap-4 ${isContentManager ? 'px-4 py-2' : 'px-6 py-4'}`}>
-          <button onClick={() => setSidebarOpen(true)} className="lg:hidden text-gray-500">
-            <FiMenu className="text-xl" />
-          </button>
-          <h2 className="font-semibold text-gray-900 text-sm sm:text-base">Quản trị hệ thống</h2>
-          <div className="ml-auto flex items-center gap-3">
-            <ThemeToggle />
-            <Link to="/community?tab=friends" className="text-xs font-medium text-blue-700 rounded-full bg-blue-50 px-3 py-2">Bạn bè{friendships.incoming.length > 0 && <span className="ml-2 rounded-full bg-red-500 text-white px-2 py-0.5">{friendships.incoming.length}</span>}</Link>
-            <NotificationBell />
-          </div>
-        </header>
-        <main className={isContentManager ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'flex-1 overflow-y-auto p-6'}>
-          <FriendRequestNotice />
-          <Outlet />
-        </main>
+  return <div className={'admin-layout admin-hub' + (compact ? ' is-compact' : '')}>
+    <aside id="admin-menu" className={'admin-sidebar' + (sidebarOpen ? ' is-open' : '')}>
+      <div className="admin-brand">
+        <Link to="/" aria-label="Toán Thầy Hiếu"><FiBookOpen/><span>Toán Thầy Hiếu</span></Link>
+        <button ref={close} className="admin-mobile-button" onClick={() => setSidebarOpen(false)} aria-label="Đóng menu"><FiX/></button>
       </div>
+      <nav aria-label="Điều hướng quản trị">
+        {groups.map(([group, links]) => <section key={group} aria-label={group}>
+          <h2>{group}</h2>
+          {links.map(([path, Icon, label]) => <Link key={path} to={path} title={label} aria-label={label}
+            aria-current={current?.[0] === path ? 'page' : undefined}
+            onClick={() => setSidebarOpen(false)}><Icon/><span>{label}</span></Link>)}
+        </section>)}
+      </nav>
+      <button className="admin-exit" title="Đăng xuất" aria-label="Đăng xuất" onClick={logout}><FiLogOut/><span>Đăng xuất</span></button>
+    </aside>
+    {sidebarOpen && <div className="admin-shade" onClick={() => setSidebarOpen(false)} />}
+    <div className="admin-window" inert={sidebarOpen ? '' : undefined}>
+      <header className="admin-bar">
+        <button className="admin-desktop-button" onClick={toggleCompact} aria-controls="admin-menu"
+          aria-expanded={!compact} aria-label={compact ? 'Mở rộng menu' : 'Thu gọn menu'}>
+          {compact ? <FiChevronsRight/> : <FiChevronsLeft/>}
+        </button>
+        <button ref={menu} className="admin-mobile-button" onClick={() => setSidebarOpen(true)}
+          aria-controls="admin-menu" aria-expanded={sidebarOpen} aria-label="Mở menu"><FiMenu/></button>
+        <div className="admin-path"><span>Quản trị</span><b>{current?.[2]}</b></div>
+        <div className="admin-actions">
+          <ThemeToggle/>
+          <Link to="/community?tab=friends" className="admin-friends" aria-label={'Bạn bè, ' + friendships.incoming.length + ' lời mời'}>
+            <FiUsers/>{friendships.incoming.length > 0 && <span>{friendships.incoming.length}</span>}
+          </Link>
+          <NotificationBell/>
+          <Link to="/account" className="admin-account" aria-label="Cài đặt tài khoản">
+            <b>{user?.name?.trim().charAt(0).toUpperCase()}</b><span>{user?.name}</span>
+          </Link>
+        </div>
+      </header>
+      <main ref={main} className={isContentManager ? 'admin-content-workspace' : 'admin-page'}>
+        <FriendRequestNotice/>
+        <Outlet/>
+      </main>
     </div>
-  );
+  </div>;
 }

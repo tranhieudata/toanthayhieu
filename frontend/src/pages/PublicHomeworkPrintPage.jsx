@@ -158,6 +158,11 @@ function hasAdminAnswers(homework) {
 
 export default function PublicHomeworkPrintPage({ source = 'homework' }) {
   const { token } = useParams();
+  return <PrintDocument key={`${source}:${token}`} source={source} token={token} />;
+}
+
+function PrintDocument({ source, token }) {
+  const [showAnswers, setShowAnswers] = useState(source !== 'exam');
   const [homework, setHomework] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -219,9 +224,22 @@ export default function PublicHomeworkPrintPage({ source = 'homework' }) {
     );
   }
 
+  const canShowAnswers = hasAdminAnswers(homework);
   return (
     <InkBoard storageKey={`print-ink:${source}:${token}`} className="print-shell min-h-screen bg-gray-50 px-4 py-8"
-      pageClassName="print-page mx-auto max-w-3xl rounded-lg border border-gray-200 bg-white p-6 shadow-sm" frame={page => <main>{page}</main>} isPrinting={isPrinting} onPrint={handlePrint} canRedraw={Boolean(homework.canViewAnswers)}>
+      pageClassName="print-page mx-auto max-w-3xl rounded-lg border border-gray-200 bg-white p-6 shadow-sm"
+      frame={page => <main>
+        {source === 'exam' && canShowAnswers && (
+          <div className="mx-auto mb-3 flex max-w-3xl justify-end print:hidden">
+            <button type="button" className="btn-secondary" aria-expanded={showAnswers}
+              onClick={() => setShowAnswers(visible => !visible)}>
+              {showAnswers ? 'Ẩn đáp án và lời giải' : 'Hiện đáp án và lời giải'}
+            </button>
+          </div>
+        )}
+        {page}
+      </main>}
+      isPrinting={isPrinting} onPrint={handlePrint} canRedraw={Boolean(homework.canViewAnswers)}>
         <div data-print-header className="relative border-b border-gray-200 pb-5">
           <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-blue-50 text-blue-600 screen-only">
             <FiFileText size={22} />
@@ -246,7 +264,7 @@ export default function PublicHomeworkPrintPage({ source = 'homework' }) {
           />
         </section>
 
-        {hasAdminAnswers(homework) && (
+        {canShowAnswers && showAnswers && (
           <section className="answer-content pt-5">
             <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="flex items-center gap-2 font-semibold text-emerald-800">

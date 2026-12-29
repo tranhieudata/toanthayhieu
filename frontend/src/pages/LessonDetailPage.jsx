@@ -258,6 +258,17 @@ export default function LessonDetailPage() {
     return () => { active = false; };
   }, [lessonId, navigate, classId]);
 
+  useEffect(() => {
+    if (!user?._id || lesson?._id !== lessonId) return;
+    const position = siblings.findIndex(item => item._id === lessonId) + 1;
+    try {
+      localStorage.setItem('latest-lesson:' + user._id, JSON.stringify({
+        classId, id: lessonId, title: lesson.title, courseId: lesson.course?._id || lesson.course,
+        course: lesson.course?.title, position, total: position ? siblings.length : 0
+      }));
+    } catch { /* Storage can be unavailable */ }
+  }, [user?._id, classId, lessonId, lesson, siblings]);
+
   // Xử lý LaTeX đồng bộ bằng useMemo (không cần setTimeout, tránh race condition)
   const processedContent = useMemo(() => processLatexContent(lesson?.content), [lesson?.content]);
   const revealBlocks = useMemo(() => buildLessonRevealBlocksFromHtml(processedContent), [processedContent]);
@@ -416,8 +427,12 @@ export default function LessonDetailPage() {
             {/* Course name */}
             <div className="p-4 border-b border-gray-200">
               <h2 className="font-bold text-gray-900 text-sm leading-snug">
-                {lesson.course?.title || 'Khóa học'}
+                Nội dung khóa học
               </h2>
+              {siblings.some(s => s._id === lessonId) && <div className="hub-position">
+                <progress value={siblings.findIndex(s => s._id === lessonId)+1} max={siblings.length}/>
+                Bài {siblings.findIndex(s => s._id === lessonId)+1}/{siblings.length}
+              </div>}
               {lesson.course?.category && (
                 <div className="flex gap-2 mt-2">
                   <span className="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full">📁 {lesson.course.category}</span>
@@ -486,7 +501,7 @@ export default function LessonDetailPage() {
           <div className="lesson-article">
             {/* Header */}
             <div className="lesson-heading mb-6 sm:mb-8">
-              <p className="study-eyebrow">TỪNG BÀI HỌC NHỎ. THÊM MỘT BƯỚC TIẾN.</p>
+
               <h1>{lesson.title}</h1>
               <div className="lesson-heading-meta"><span><FiFileText /> {lesson.course?.title || 'Bài học'}</span>{lesson.duration && <span><FiClock /> {lesson.duration} phút</span>}</div>
               {/* <div className="flex flex-wrap gap-6 text-sm text-gray-600">
@@ -501,7 +516,7 @@ export default function LessonDetailPage() {
                 <iframe
                   width="100%"
                   height="100%"
-                  src={lesson.videoUrl}
+                  src={embedUrl(lesson.videoUrl)}
                   title={lesson.title}
                   frameBorder="0"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -510,9 +525,15 @@ export default function LessonDetailPage() {
               </div>
             )}
 
+            <div className="hub-tools">
+              {lesson.content && <a href="#reading">Bài giảng</a>}
+              {!!lesson.pdfAttachments?.length && <a href="#resources">Tài liệu</a>}
+              <LessonNotes key={lessonId} storageKey={'study-notes:' + user._id + ':' + lessonId}/>
+              {!!bundle.homeworks?.length && <Link className="hub-action" to={'/homeworks?homework=' + bundle.homeworks[0]._id}>Làm bài tập →</Link>}
+            </div>
             {/* Content */}
             {lesson.content && (
-              <div className="lesson-content mb-8">
+              <div id="reading" className="lesson-content mb-8">
                 <div className="lesson-content-modebar">
                   <button
                     type="button"
@@ -624,7 +645,7 @@ export default function LessonDetailPage() {
 
             {/* PDF Attachments */}
             {lesson.pdfAttachments && lesson.pdfAttachments.length > 0 && (
-              <div className="pt-8 border-t border-gray-200">
+              <div id="resources" className="pt-8 border-t border-gray-200">
                 <h2 className="text-xl font-bold text-gray-900 mb-4">📎 Tài liệu đính kèm</h2>
                 <div className="space-y-3">
                   {lesson.pdfAttachments.map((pdf, idx) => (
@@ -666,7 +687,7 @@ export default function LessonDetailPage() {
                         <p className="mt-2 text-xs text-emerald-600">Gắn từ đề: {homework.sourceExam.title}</p>
                       )}
                       <Link
-                        to="/homeworks"
+                        to={'/homeworks?homework=' + homework._id}
                         className="lesson-homework-button mt-3 inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold"
                       >
                         Mở bài tập
@@ -1035,4 +1056,34 @@ export default function LessonDetailPage() {
       `}</style>
     </div>
   );
+}
+
+
+function LessonNotes({ storageKey }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState(false);
+  const [value, setValue] = useState(() => {
+    try { return localStorage.getItem(storageKey) || ''; } catch { return ''; }
+  });
+  return <>
+    <button aria-expanded={open} onClick={() => setOpen(!open)}>Ghi chú</button>
+    {open && <label className="hub-notes">
+      {error ? 'Không thể lưu trên thiết bị này' : 'Ghi chú tự lưu trên trình duyệt này'}
+      <textarea rows={5} value={value} onChange={event => {
+        setValue(event.target.value);
+        try { localStorage.setItem(storageKey, event.target.value); setError(false); }
+        catch { setError(true); }
+      }}/>
+    </label>}
+  </>;
+}
+
+function embedUrl(value) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.replace(/^www\./, '');
+    const id = host === 'youtu.be' ? url.pathname.slice(1)
+      : ['youtube.com', 'm.youtube.com'].includes(host) ? url.searchParams.get('v') : null;
+    return id ? 'https://www.youtube.com/embed/' + encodeURIComponent(id) : value;
+  } catch { return value; }
 }

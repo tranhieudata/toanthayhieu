@@ -136,7 +136,7 @@ export default function CourseDetailPage() {
                     {lesson.duration && <p className="text-xs text-gray-400">{lesson.duration} phút</p>}
                   </div>
                   <Link
-                    to={`/lessons/${lesson._id}`}
+                    to={`/lesson/${lesson._id}`}
                     className="flex items-center gap-1 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg transition-colors flex-shrink-0"
                   >
                     <FiPlay size={12} /> Học

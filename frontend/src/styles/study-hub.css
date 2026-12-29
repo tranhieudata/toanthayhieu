@@ -1,0 +1,233 @@
+/* Student workspace. Keep the public and admin navigation independent. */
+html [class]:has(> .hub-bar) {
+  --rail: 236px;
+  --blue: #2948ef;
+  --ink: #0c173b;
+  --canvas: #f4f7fd;
+  --tint: #e7edff;
+  --study-accent: var(--blue);
+  --study-warm: var(--tint);
+  --theme-accent: var(--blue);
+  --theme-warm-bg: var(--tint);
+  padding-left: var(--rail);
+  background: var(--canvas);
+  color: var(--ink);
+  min-height: 100vh;
+  transition: padding-left .2s;
+}
+html [class]:has(> .hub-bar.compact) { --rail: 78px; }
+html[data-theme=dark] [class]:has(> .hub-bar) {
+  --blue: #a2b5ff;
+  --ink: #f2f5ff;
+  --canvas: #101420;
+  --tint: #243155;
+  --theme-surface: #191f30;
+  --theme-border: #333e55;
+  --study-surface: var(--theme-surface);
+}
+html .student-topbar.hub-bar {
+  background: var(--canvas);
+  color: var(--ink);
+  border: 0;
+  backdrop-filter: none;
+  --nav-bg: var(--theme-surface);
+  --nav-active-bg: var(--tint);
+  --nav-active-text: var(--blue);
+  --nav-text: var(--ink);
+  --nav-border: var(--theme-border);
+}
+.hub-bar .student-topbar-inner { max-width: 1500px; }
+.hub-bar .student-primary-tabs {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--rail);
+  padding: 96px 12px 22px;
+  background: var(--theme-surface);
+  border-right: 1px solid var(--theme-border);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow-y: auto;
+  gap: 6px;
+  margin: 0;
+  transition: width .2s;
+}
+.hub-bar .student-primary-tab {
+  justify-content: start;
+  gap: 14px;
+  border-radius: 12px;
+  padding: 14px 15px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.hub-bar .student-primary-tab.is-active { color: var(--blue); background: var(--tint); }
+.hub-bar .student-primary-tab svg { width: 21px; height: 21px; flex: none; }
+.hub-bar .hub-settings { margin-top: auto; }
+.hub-bar .student-school-brand {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 78px;
+  width: var(--rail);
+  z-index: 1;
+  background: var(--theme-surface);
+  padding: 0 20px;
+  font-size: 18px;
+  overflow: hidden;
+  border-right: 1px solid var(--theme-border);
+}
+.hub-logo { color: var(--blue); width: 34px; height: 34px; flex: none; stroke-width: 2.5; }
+.hub-bar .student-school-brand small, .hub-mobile, .hub-scrim { display:none; }
+.hub-toggle, .hub-mobile { place-items:center; width:42px; height:42px; border-radius:12px; font-size:22px; }
+.hub-toggle { display:grid; }
+.hub-toggle:hover, .hub-mobile:hover { background:var(--tint); }
+@media (min-width: 901px) {
+  .hub-bar.compact :is(.student-school-brand,.student-primary-tab) span { display:none; }
+}
+@media (min-width: 901px) and (max-width: 1180px) {
+  html [class]:has(> .hub-bar:not(.compact)) { --rail: 201px; }
+  .hub-bar .student-school-brand { padding:0 12px; gap:7px; font-size:16px; }
+}
+html .hub-bar ~ :is(.dashboard-main,.study-content,.lesson-layout) { max-width:1500px; padding: 14px clamp(18px,2.1vw,36px) 72px; margin:auto; }
+.hub-overview { margin-bottom:28px; }
+.hub-overview h1 { font-weight:800; font-size:clamp(28px,3vw,42px); letter-spacing:-1.1px; line-height:1.3; margin-bottom:24px; }
+.hub-grid { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(285px,1fr); gap:22px; }
+.hub-grid article, .hub-work section {
+  background:var(--theme-surface); padding:clamp(20px,2vw,32px); border:1px solid var(--theme-border);
+  border-radius:22px; min-width:0; overflow-wrap:anywhere;
+  box-shadow:0 4px 14px #29356604;
+}
+.hub-grid h2, .hub-work section > h3 { font-size:clamp(20px,1.65vw,26px); font-weight:750; line-height:1.3; letter-spacing:-.6px; margin-bottom:20px; }
+.hub-grid h2 a { display:flex; align-items:center; justify-content:space-between; }
+.hub-grid article > p { color:var(--theme-muted); line-height:1.7; }
+:is(.hub-grid,.admin-overview) .hub-feature {
+  display:flex; align-items:center; position:relative; overflow:hidden; isolation:isolate;
+  background:radial-gradient(ellipse at 83% 18%,#4679ff,transparent 47%),linear-gradient(120deg,#1731c4,#294bfd);
+  border:none; color:white; min-height:285px;
+}
+.hub-feature::before {
+  content:''; position:absolute; inset:0; z-index:-1;
+  background-image:linear-gradient(#ffffff22 1px,transparent 1px),linear-gradient(90deg,#ffffff22 1px,transparent 1px);
+  background-size:25px 25px; mask-image:linear-gradient(90deg,transparent 30%,black);
+}
+.hub-feature > div { width:65%; }
+.hub-feature small { font-weight:650; text-transform:uppercase; letter-spacing:.07em; }
+.hub-feature h2 { margin:16px 0 20px; font-size:clamp(25px,2.5vw,40px); letter-spacing:-.8px; line-height:1.18; color:white; }
+.hub-cube { position:absolute; width:34%; right:3%; max-height:90%; z-index:-1; filter:drop-shadow(0 12px 12px #071a9440); }
+.hub-feature a, .hub-action, .hub-share {
+  display:inline-flex; gap:10px; align-items:center; justify-content:center; min-height:46px; padding:10px 22px;
+  border-radius:12px; font-weight:700; background:#2948ef; color:white; transition:transform .18s,box-shadow .18s;
+}
+.hub-feature a { background:white; color:#12215b; }
+.hub-feature a:hover, .hub-action:enabled:hover, a.hub-action:hover { transform:translateY(-2px); box-shadow:0 6px 16px #0918662b; }
+.hub-share { margin:24px 0; }
+.hub-position { display:flex; align-items:center; gap:12px; font-size:14px; margin:14px 0 20px; }
+.hub-position progress { width:50%; height:9px; appearance:none; border-radius:20px; overflow:hidden; background:#8199df55; color:inherit; }
+.hub-position progress::-webkit-progress-bar { background:#8199df55; }
+.hub-position progress::-webkit-progress-value { background:currentColor; border-radius:20px; }
+.hub-position progress::-moz-progress-bar { background:currentColor; }
+.hub-slot,.hub-task { display:flex; gap:14px; align-items:center; padding:16px 0; font-weight:600; }
+.hub-slot time,.hub-task span { padding:9px 12px; color:var(--blue); background:var(--tint); border-radius:11px; }
+.hub-task + .hub-task { border-top:1px solid var(--theme-border); }
+.hub-task span { padding:12px; font-size:20px; }
+.hub-task:nth-of-type(2) span { background:#daf7ea; color:#056142; }
+.hub-task:nth-of-type(3) span { background:#ede6ff; color:#6334ce; }
+.hub-task strong { flex:1; min-width:0; font-weight:650; }
+.hub-task time { font-size:14px; color:var(--blue); }
+.hub-task .late { color:var(--theme-danger-text); }
+.hub-task:hover, .hub-slot:hover, .hub-grid h2 a:hover { color:var(--blue); }
+.hub-ring { display:grid; place-content:center; text-align:center; width:min(85%,206px); aspect-ratio:1; border-radius:50%; margin:15px auto 0;
+  background:radial-gradient(closest-side,var(--theme-surface) 85%,transparent 86%),conic-gradient(#3453ff var(--percent),var(--tint) 0); }
+.hub-ring strong { font-size:clamp(32px,3vw,46px); line-height:1.2; }
+.hub-ring span { font-size:14px; color:var(--theme-muted); }
+
+.hub-bar ~ .lesson-layout .lesson-outline-panel { top:90px; }
+.hub-bar ~ .lesson-layout .lesson-outline-panel nav { max-height:calc(100dvh - 265px); }
+.hub-bar ~ .lesson-layout .lesson-outline-panel h2 { font-size:19px; }
+.hub-bar ~ .lesson-layout :is(.lesson-article,.lesson-outline-panel) { border-radius:20px; }
+.hub-bar ~ .lesson-layout .lesson-article { padding:clamp(16px,2vw,28px); }
+.hub-bar ~ .lesson-layout .lesson-outline-item[aria-current=page] { background:var(--tint); border-color:var(--blue); }
+.hub-bar ~ .lesson-layout :is(.lesson-outline-item[aria-current=page] > span,.lesson-mode-button.is-active,.lesson-homework-button) { background:#2948ef; color:white; }
+.hub-tools { display:flex; align-items:center; gap:12px 20px; flex-wrap:wrap; padding:12px; margin-bottom:20px; border:1px solid var(--theme-border); border-radius:14px; font-weight:600; }
+.hub-tools > :is(button,a:not(.hub-action)):hover { color:var(--blue); }
+.hub-tools .hub-action { margin-left:auto; }
+.hub-notes { order:1; flex-basis:100%; font-size:14px; }
+.hub-notes textarea { display:block; width:100%; border:1px solid var(--theme-border); padding:12px; margin-top:10px; border-radius:10px; font-weight:400; }
+#reading, #resources, #homework-list .study-card { scroll-margin-top:90px; }
+.hub-scores summary { cursor:pointer; color:var(--blue,var(--study-accent)); font-weight:600; margin:16px 0; }
+.hub-work { display:grid; grid-template-columns:1.1fr 1fr; gap:18px; padding:18px; background:var(--canvas,var(--study-bg)); }
+.hub-work > :not(section) { grid-column:1/-1; min-width:0; }
+.hub-work section { overflow-x:auto; }
+.hub-work section > h3 { font-size:20px; }
+.hub-draft { display:grid; gap:14px; }
+.hub-draft label { display:grid; gap:10px; place-items:center; padding:32px 10px; border-radius:16px; border:2px dashed #91a8ff; color:var(--blue,#2950ed); background:var(--tint,var(--study-bg)); cursor:pointer; font-weight:650; }
+.hub-draft label:focus-within { outline:3px solid currentColor; }
+.hub-draft small { color:var(--theme-muted); text-align:center; font-weight:400; }
+.hub-draft button:disabled { opacity:.55; cursor:not-allowed; }
+.hub-preview { display:flex; gap:12px; align-items:center; padding:10px; border:1px solid var(--theme-border); border-radius:12px; }
+.hub-preview img { width:85px; height:80px; object-fit:contain; }
+.hub-preview span { flex:1; min-width:0; }
+.hub-preview button { padding:12px; color:var(--theme-danger-text); }
+.hub-bar ~ .study-content #homework-list .study-card { border-radius:18px; }
+.hub-bar ~ .study-content #homework-list .study-card:hover { border-color:var(--blue); }
+@media (min-width:1024px) {
+  .hub-bar ~ .lesson-layout { flex-direction:row-reverse; align-items:flex-start; }
+  .hub-bar ~ .lesson-layout .lesson-outline { width:29%; min-width:235px; align-self:stretch; }
+}
+@media (max-width:1080px) {
+  .hub-grid { gap:14px; grid-template-columns:minmax(0,1.55fr) minmax(240px,1fr); }
+  .hub-task { gap:10px; font-size:14px; }
+  .hub-cube { width:31%; }
+  .hub-position { flex-wrap:wrap; }
+  .hub-work { grid-template-columns:1fr; }
+}
+@media (max-width:900px) {
+  html [class]:has(> .student-topbar.hub-bar) { padding-left:0; }
+  .hub-toggle { display:none; }
+  .hub-mobile { display:grid; }
+  .hub-bar .student-school-brand { position:static; background:none; border:0; width:auto; height:auto; padding:0; margin-right:auto; }
+  .hub-bar .student-topbar-main { gap:10px; }
+  .hub-bar .student-primary-tabs { display:none; }
+  .hub-bar .student-primary-tabs.open { display:flex; width:min(84vw,300px); top:68px; padding:16px; z-index:3; }
+  .hub-scrim { display:block; position:fixed; inset:68px 0 0; background:#07163566; z-index:2; }
+  .hub-bar .student-topbar-main { min-height:68px; }
+}
+@media (max-width:740px) {
+  .hub-grid { grid-template-columns:minmax(0,1fr); }
+  .hub-grid .hub-feature { min-height:220px; }
+  .hub-grid article:nth-child(2) { order:1; }
+  .hub-grid article:last-child { order:2; }
+  .hub-grid h2 { margin-bottom:12px; }
+  .hub-grid .hub-feature h2 { margin-bottom:18px; }
+  .hub-bar .student-topbar-inner { padding:0 10px; }
+  .hub-bar .student-school-brand { gap:6px; font-size:15px; }
+  .hub-bar .hub-logo { width:26px; }
+  .hub-bar .student-account-name { display:none; }
+  .hub-task { display:grid; grid-template-columns:auto 1fr auto; gap:4px 10px; }
+  .hub-task span,.hub-task > svg { grid-row:1/3; }
+  .hub-task > svg { grid-column:3; }
+  .hub-task time { grid-column:2; font-size:13px; }
+  .hub-work { padding:8px; gap:10px; }
+  .hub-work section { padding:14px; }
+  .hub-tools .hub-action { width:100%; }
+  #homework-list .study-card-header { align-items:start; flex-direction:column; gap:12px; }
+}
+@media (max-width:480px) {
+  .hub-bar .student-school-brand span { display:none; }
+  .hub-feature > div { width:75%; }
+  .hub-feature .hub-cube { width:28%; right:1%; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .hub-overview, .hub-work, .hub-bar ~ .lesson-layout .lesson-article { animation:hub-enter .24s ease-out; }
+  @keyframes hub-enter { from { opacity:.3; transform:translateY(6px); } }
+}
+@media (prefers-reduced-motion:reduce) {
+  html [class]:has(> .hub-bar), .hub-bar .student-primary-tabs, .hub-feature a,.hub-action { transition:none; }
+}
+
+.study-StudentHomeworkPage .hub-bar ~ .study-content :is(.study-eyebrow,.study-description,.study-community-link) { display:none; }
+.study-StudentHomeworkPage .hub-bar ~ .study-content .study-heading { margin-bottom:14px; }
+.hub-bar ~ .lesson-layout .lesson-article :is(#reading,#resources) { scroll-margin-top:95px; }
+.hub-bar .student-primary-tab.hub-settings { margin-top:auto; }
+.hub-bar ~ .study-content .study-heading-icon { background:var(--tint); color:var(--blue); }

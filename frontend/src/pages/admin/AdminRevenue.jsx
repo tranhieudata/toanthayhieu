@@ -164,6 +164,7 @@ export default function AdminRevenue() {
   .total td { background: #dde8d0; font-weight: 700; font-size: 13px; }
   .right { text-align: right; }
   .center { text-align: center; }
+  input[type="checkbox"] { display: none; }
   @media print { body { padding: 10px; } }
 </style></head><body>
 <div class="print-header">
@@ -386,26 +387,28 @@ function MonthGroup({ group, onTogglePayment, updatingPaymentKey }) {
         <tr key={rowKey(row)} className={`hover:bg-gray-50 ${row.isPaid ? 'bg-green-50/40' : ''}`}>
           <td className="border border-gray-200 py-2 px-3 text-center text-gray-400 text-xs">{ri + 1}</td>
           <td className="border border-gray-200 py-2 px-3">
-            <span>Thu học phí T{group.month}/{group.year} — {row.className} — </span>
-            <span className="font-medium">{row.studentName}</span>
-            <span className="text-xs text-gray-400 ml-1.5">
-              ({row.sessions} buổi × {formatVND(row.netFeePerSession ?? row.feePerSession)})
-            </span>
+            <label className="inline-flex min-h-8 cursor-pointer items-center gap-2.5 font-semibold">
+              <input
+                type="checkbox"
+                aria-label={`Đã thanh toán học phí của ${row.studentName}, ${row.className}, tháng ${group.month}/${group.year}`}
+                checked={!!row.isPaid}
+                disabled={Boolean(updatingPaymentKey)}
+                onChange={(event) => onTogglePayment(row, event.target.checked)}
+                className="h-5 w-5 shrink-0 cursor-pointer rounded border-gray-300 focus:ring-green-500 disabled:cursor-wait"
+              />
+              <span>{row.studentName}</span>
+            </label>
+            <div className="pl-[30px] text-xs text-gray-500">
+              Thu học phí T{group.month}/{group.year} — {row.className} ({row.sessions} buổi × {formatVND(row.netFeePerSession ?? row.feePerSession)})
+            </div>
           </td>
           <td className="border border-gray-200 py-2 px-3 text-right font-medium text-gray-900">
             {formatVND(row.amount)}
           </td>
           <td className="border border-gray-200 py-2 px-3 text-center">
-            <label className="inline-flex items-center justify-center gap-2 text-xs font-medium text-gray-700">
-              <input
-                type="checkbox"
-                checked={!!row.isPaid}
-                disabled={Boolean(updatingPaymentKey)}
-                onChange={(event) => onTogglePayment(row, event.target.checked)}
-                className="h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
-              />
+            <span className={`text-xs font-medium ${row.isPaid ? 'text-green-700' : 'text-gray-500'}`}>
               {row.isPaid ? 'Đã thanh toán' : 'Chưa thanh toán'}
-            </label>
+            </span>
           </td>
         </tr>
       ))}

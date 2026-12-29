@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import api, { getUploadUrl } from '../../api/axios';
+import api from '../../api/axios';
 import TeachingDatePicker from '../../components/TeachingDatePicker';
 import LessonAssignments from '../../components/LessonAssignments';
 import { openExamPrintLink } from '../../utils/examPrint';
@@ -10,7 +10,6 @@ import {
   FiBookOpen,
   FiCalendar,
   FiCopy,
-  FiDownload,
   FiEdit2,
   FiFileText,
   FiRefreshCw,
@@ -66,42 +65,9 @@ function getSessionLessonId(session) {
 
 const joinTitles = lessons => lessons.map(lesson => lesson?.title).filter(Boolean).join(' + ');
 
-function PdfLinks({ files }) {
-  if (!files?.length) {
-    return <p className="mt-2 text-sm text-gray-400">Không có PDF đính kèm, phụ huynh vẫn xem và in trên web bằng link bên dưới.</p>;
-  }
-
-  return (
-    <div className="mt-2 space-y-2">
-      {files.map((file, index) => (
-        <a
-          key={`${file.url}-${index}`}
-          href={getUploadUrl(file.url)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-between gap-3 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-700 hover:bg-blue-100"
-        >
-          <span className="min-w-0 truncate">
-            {file.filename || `Tai lieu ${index + 1}.pdf`}
-            {file.sourceType && <span className="ml-2 text-xs text-blue-500">({file.sourceType})</span>}
-          </span>
-          <FiDownload className="shrink-0" size={15} />
-        </a>
-      ))}
-    </div>
-  );
-}
-
-function parentShareUrl(homework) {
-  if (homework?.printShareEnabled === false) return '';
-  const path = homework?.parentPrintUrl || (homework?.printShareToken ? `/print/homework/${homework.printShareToken}` : '');
-  if (!path) return '';
-  return `${window.location.origin}${path}`;
-}
-
 function TeachingPlanCard({ title, plan, empty }) {
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+    <section className="card p-4">
       <h2 className="font-semibold text-gray-900">{title}</h2>
       {plan ? (
         <>
@@ -136,7 +102,7 @@ export default function AdminTeachingSessions() {
   const [loadingPlanner, setLoadingPlanner] = useState(false);
   const [saving, setSaving] = useState(false);
   const [generatingSummary, setGeneratingSummary] = useState(false);
-  const [form, setForm] = useState({ status: 'planned', summary: '', teacherNote: '' });
+  const [form, setForm] = useState({ status: 'planned', summary: '' });
   const plannerRequestRef = useRef(0);
   const selectedClass = classes.find(cls => cls._id === selectedClassId);
   const selectedLesson = planner?.lesson;
@@ -149,6 +115,9 @@ export default function AdminTeachingSessions() {
   const canEditSession = Boolean(!selectedSlot?.isHoliday && (hasContent || currentSession?._id || selectedSlot?.startTime)
     && !loadingPlanner && loadedClassId === selectedClassId);
   const statusChanged = form.status !== (currentSession?.status || 'planned');
+
+  const summaryChanged = form.summary !== (currentSession?.summary || '');
+  const hasChanges = statusChanged || summaryChanged;
 
   const journalDays = useMemo(() => {
     const groups = new Map();
@@ -201,7 +170,7 @@ export default function AdminTeachingSessions() {
     setCurrentSession(null);
     setSessions([]);
     setHolidays([]);
-    setForm({ status: 'planned', summary: '', teacherNote: '' });
+    setForm({ status: 'planned', summary: '' });
     if (!selectedClassId) return undefined;
     const load = async () => {
       try {
@@ -234,7 +203,7 @@ export default function AdminTeachingSessions() {
     setLoadingPlanner(true);
     setPlanner(null);
     setCurrentSession(null);
-    setForm({ status: 'planned', summary: '', teacherNote: '' });
+    setForm({ status: 'planned', summary: '' });
     try {
       const params = { classId: selectedClassId, date: sessionDate };
       if (sessionStartTime) params.startTime = sessionStartTime;
@@ -243,19 +212,10 @@ export default function AdminTeachingSessions() {
         params.lessonId = searchParams.get('lessonId');
       }
       const { data } = await api.get('/teaching-sessions/planner', { params });
-      const classHomeworks = (data.homeworks || []).filter((homework) => {
+      const homeworks = (data.homeworks || []).filter((homework) => {
         const homeworkClassId = homework.class?._id || homework.class;
         return !homeworkClassId || String(homeworkClassId) === String(selectedClassId);
       });
-      const homeworks = await Promise.all(classHomeworks.map(async (homework) => {
-        if (homework.printShareEnabled === false || parentShareUrl(homework)) return homework;
-        try {
-          const detail = await api.get(`/homeworks/${homework._id}`);
-          return { ...homework, ...detail.data };
-        } catch {
-          return homework;
-        }
-      }));
       if (requestId !== plannerRequestRef.current) return;
       setPlanner({ ...data, homeworks });
       setAvailableSlots(data.slots || []);
@@ -263,7 +223,6 @@ export default function AdminTeachingSessions() {
       setForm({
         status: data.currentSession?.status || 'planned',
         summary: data.currentSession?.summary || '',
-        teacherNote: data.currentSession?.teacherNote || '',
       });
       await loadSessions(requestId);
     } catch (err) {
@@ -336,7 +295,7 @@ export default function AdminTeachingSessions() {
     setJournalSessionId(sessionId);
     if (!date) {
       setCurrentSession(null);
-      setForm({ status: 'planned', summary: '', teacherNote: '' });
+      setForm({ status: 'planned', summary: '' });
       setLoadingPlanner(false);
     }
   };
@@ -375,18 +334,17 @@ export default function AdminTeachingSessions() {
     }
   };
 
-  const saveSession = async (statusOnly = false) => {
-    if (!canEditSession || saving) return;
+  const saveSession = async () => {
+    if (!canEditSession || saving || generatingSummary) return;
 
     const requestId = plannerRequestRef.current;
     setSaving(true);
     try {
       const journal = {
         ...(!currentSession || statusChanged ? { status: form.status } : {}),
-        ...(!currentSession || form.summary !== (currentSession.summary || '') ? { summary: form.summary } : {}),
-        teacherNote: form.teacherNote,
+        ...(!currentSession || summaryChanged ? { summary: form.summary } : {}),
       };
-      const payload = !selectedLessonId && currentSession ? journal : {
+      const payload = currentSession && (!selectedLessonId || (statusChanged && !summaryChanged)) ? journal : {
         plannedExam: selectedExam?._id,
         class: selectedClassId,
         date: sessionDate,
@@ -396,20 +354,19 @@ export default function AdminTeachingSessions() {
         actualLesson: selectedLessonId || undefined,
         ...journal,
         homeworks: (planner?.homeworks || []).map((homework) => homework._id),
-        printablePdfs: [],
       };
       const { data } = currentSession?._id
-        ? await api.put(`/teaching-sessions/${currentSession._id}`, statusOnly ? { status: form.status } : payload)
+        ? await api.put(`/teaching-sessions/${currentSession._id}`, payload)
         : await api.post('/teaching-sessions', payload);
       if (requestId !== plannerRequestRef.current) return;
       setCurrentSession(data || null);
       setForm(prev => ({
         ...prev,
         status: data.status,
-        summary: prev.summary === (statusOnly ? currentSession?.summary || '' : form.summary) ? data.summary || '' : prev.summary,
+        summary: prev.summary === form.summary ? data.summary || '' : prev.summary,
       }));
       setSessions((prev) => upsertSession(prev, data));
-      toast.success(statusOnly ? 'Đã lưu trạng thái buổi dạy' : 'Đã lưu buổi dạy');
+      toast.success('Đã lưu buổi dạy');
       await loadSessions();
     } catch (err) {
       if (requestId === plannerRequestRef.current) toast.error(err.response?.data?.message || 'Không lưu được buổi dạy');
@@ -419,22 +376,30 @@ export default function AdminTeachingSessions() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">
-            <FiBookOpen className="text-blue-600" /> Buổi dạy
-          </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Chọn lớp và ngày để xem kế hoạch dạy.
+    <div className="teaching-workspace space-y-4">
+      <header className="teaching-actions">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-2xl font-bold"><FiBookOpen className="text-blue-600" /> Buổi dạy</h1>
+          <p role="status" className="mt-1 text-xs text-gray-500">
+            {sessionDate ? [selectedClass?.name, formatDate(sessionDate), activeStartTime].filter(Boolean).join(' · ')
+              : 'Chọn lớp và ngày dạy'}
+            {canEditSession && hasChanges && !saving && <strong className="text-amber-600"> · Chưa lưu</strong>}
           </p>
         </div>
-        <button type="button" onClick={loadPlanner} disabled={loadingPlanner || !sessionDate || loadedClassId !== selectedClassId} className="btn-secondary flex items-center justify-center gap-2">
-          <FiRefreshCw className={loadingPlanner ? 'animate-spin' : ''} /> Tải lại
-        </button>
-      </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button type="button" title="Tải lại" aria-label="Tải lại" onClick={loadPlanner}
+            disabled={saving || generatingSummary || loadingPlanner || !sessionDate || loadedClassId !== selectedClassId}
+            className="btn-secondary flex items-center justify-center gap-2 disabled:opacity-50">
+            <FiRefreshCw className={loadingPlanner ? 'animate-spin' : ''} /><span className="hidden sm:inline">Tải lại</span>
+          </button>
+          <button type="button" onClick={saveSession} disabled={saving || generatingSummary || !canEditSession}
+            className="btn-primary flex items-center justify-center gap-2">
+            <FiSave /> {saving ? 'Đang lưu…' : 'Lưu buổi dạy'}
+          </button>
+        </div>
+      </header>
 
-      <div className={`grid gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm ${availableSlots.length > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+      <div className={`grid gap-4 card p-4 ${availableSlots.length > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         <div>
           <label htmlFor="teaching-class" className="mb-1 block text-xs font-medium text-gray-500">Lớp dạy</label>
           <select id="teaching-class" className="input-field" value={selectedClassId} onChange={(event) => {
@@ -476,7 +441,6 @@ export default function AdminTeachingSessions() {
 
       {loadingPlanner && <p role="status" className="text-sm text-gray-500">Đang tải kế hoạch dạy…</p>}
       {planner && <div className="grid gap-4 sm:grid-cols-2">
-        <TeachingPlanCard title="Kế hoạch buổi trước" plan={planner.previousPlan} empty="Chưa có kế hoạch buổi trước cho lớp này." />
         <div>
           <TeachingPlanCard title="Kế hoạch buổi đã chọn" plan={selectedSlot} empty="Chưa có kế hoạch cho lớp vào ngày đã chọn." />
           {selectedSlot && !selectedSlot.isHoliday && <Link className="mt-2 inline-flex items-center gap-2 py-1 text-sm font-medium text-blue-700 hover:underline"
@@ -484,39 +448,28 @@ export default function AdminTeachingSessions() {
             <FiZap /> Soạn bài với trợ lý AI
           </Link>}
         </div>
+        <TeachingPlanCard title="Kế hoạch buổi trước" plan={planner.previousPlan} empty="Chưa có kế hoạch buổi trước cho lớp này." />
       </div>}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-6">
-          <section className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex items-start justify-between gap-3">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0">
+          <section className="card p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">Nhật ký buổi dạy</h2>
                 {selectedLesson && joinTitles(sessionLessons) !== selectedSlot?.topic && <p className="mt-1 text-sm text-gray-500">{joinTitles(sessionLessons)}</p>}
                 {selectedExam && selectedExam._id !== selectedSlot?.exam && <button type="button" onClick={() => openExamPrintLink(selectedExam._id)} className="mt-1 text-left text-sm text-blue-700 hover:underline">{selectedExam.title}</button>}
               </div>
-              <span className={`rounded-full border px-3 py-1 text-xs font-medium ${statusClass[form.status]}`}>
-                {statusOptions.find((item) => item.value === form.status)?.label}
-              </span>
-            </div>
-
-            <div>
-              <label htmlFor="teaching-status" className="mb-1 block text-xs font-medium text-gray-500">Trạng thái thực tế</label>
-              <div className="flex flex-wrap items-center gap-2">
-                <select id="teaching-status" className="input-field max-w-xs" disabled={!canEditSession || saving} value={form.status} onChange={(event) => setForm((prev) => ({ ...prev, status: event.target.value }))}>
-                  {statusOptions.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
+              <label className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+                Trạng thái
+                <select id="teaching-status" className="input-field" disabled={!canEditSession || saving}
+                  value={form.status} onChange={event => setForm(prev => ({ ...prev, status: event.target.value }))}>
+                  {statusOptions.map(status => <option key={status.value} value={status.value}>{status.label}</option>)}
                 </select>
-                <button type="button" className="btn-primary flex items-center gap-2" disabled={!canEditSession || saving || !statusChanged}
-                  onClick={() => saveSession(Boolean(currentSession?._id))}>
-                  <FiSave /> {currentSession?._id ? 'Lưu trạng thái' : 'Lưu buổi dạy'}
-                </button>
-              </div>
-              {canEditSession && <p className="mt-1 text-xs text-gray-500" role="status">
-                {statusChanged ? 'Trạng thái chưa được lưu.'
-                  : currentSession?.holdCompletion ? 'Đã đặt lại về Dự kiến. Hãy cập nhật thủ công khi dạy xong.'
-                  : 'Bạn có thể đổi trạng thái và lưu ngay tại đây.'}
-              </p>}
+              </label>
             </div>
+            {canEditSession && !statusChanged && currentSession?.holdCompletion &&
+              <p className="text-xs text-gray-500">Đã đặt lại về Dự kiến. Hãy cập nhật thủ công khi dạy xong.</p>}
 
             <div className="mt-4">
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -524,7 +477,7 @@ export default function AdminTeachingSessions() {
                 {hasContent && <button
                   type="button"
                   onClick={generateSummary}
-                  disabled={generatingSummary || !canEditSession}
+                  disabled={saving || generatingSummary || !canEditSession}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
                 >
                   <FiFileText size={14} /> {generatingSummary ? 'Đang tạo...' : form.summary?.trim() ? 'Tạo lại theo mẫu' : 'Tạo theo mẫu'}
@@ -535,7 +488,7 @@ export default function AdminTeachingSessions() {
                   disabled={!canEditSession || !form.summary?.trim()}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
                 >
-                  <FiCopy size={14} /> Copy nội dung
+                  <FiCopy size={14} /> Sao chép
                 </button>
               </div>
               {!loadingPlanner && !form.summary?.trim() && (
@@ -550,16 +503,12 @@ export default function AdminTeachingSessions() {
               <textarea
                 id="teaching-summary"
                 disabled={!canEditSession}
-                className="input-field min-h-[210px]"
+                className="input-field min-h-[260px]"
                 value={form.summary}
                 onChange={(event) => setForm((prev) => ({ ...prev, summary: event.target.value }))}
                 placeholder="Kính gửi phụ huynh lớp…"
               />
             </div>
-
-            <label className="mt-4 block text-sm text-gray-600">Ghi chú riêng của giáo viên
-              <textarea rows={3} disabled={!canEditSession} className="input-field mt-1" value={form.teacherNote} onChange={event => setForm(prev => ({ ...prev, teacherNote: event.target.value }))} placeholder="Chỉ lưu trong nhật ký, không có trong nhận xét gửi phụ huynh" />
-            </label>
 
             {selectedLessonId && <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               {sessionLessons.map(lesson => <a key={lesson._id} href={`/admin/lessons/${lesson._id}/edit`} className="btn-secondary flex items-center justify-center gap-2">
@@ -567,63 +516,10 @@ export default function AdminTeachingSessions() {
               </a>)}
             </div>}
           </section>
-
-          {!selectedExam && <section className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
-            <h3 className="mb-3 flex items-center gap-2 font-semibold text-gray-900">
-              <FiFileText className="text-blue-600" /> Bài tập trong bài học
-            </h3>
-            <div className="mb-4 rounded-lg border border-dashed border-emerald-200 bg-emerald-50/70 p-4">
-              <p className="text-sm font-semibold text-emerald-900">Bài tập tự động từ Tạo Đề</p>
-              <p className="mt-1 text-xs text-emerald-700">
-                Các đề đã chọn đúng lớp và chủ đề/bài học sẽ tự xuất hiện ở đây dưới dạng bài tập, có sẵn link phụ huynh để xem và in.
-              </p>
-            </div>
-            {planner?.homeworks?.length ? (
-              <div className="space-y-3">
-                {planner.homeworks.map((homework) => (
-                  <div key={homework._id} className="rounded-lg border border-gray-100 p-3">
-                    <p className="font-medium text-gray-900">{homework.title}</p>
-                    <p className="mt-1 text-xs text-gray-500">
-                      {homework.class?.name || ''}{homework.dueDate ? ` - Hạn ${formatDate(homework.dueDate)}` : ''}
-                    </p>
-                    {homework.sourceExam?.title && (
-                      <p className="mt-1 text-xs text-emerald-600">Gắn từ đề: {homework.sourceExam.title}</p>
-                    )}
-                    <PdfLinks files={homework.pdfAttachments || []} />
-                    {parentShareUrl(homework) && (
-                      <div className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 p-3">
-                        <p className="text-xs font-medium text-emerald-700">Link gửi phụ huynh</p>
-                        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                          <input
-                            readOnly
-                            className="input-field text-xs"
-                            value={parentShareUrl(homework)}
-                            onFocus={(event) => event.target.select()}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(parentShareUrl(homework));
-                              toast.success('Đã copy link phụ huynh');
-                            }}
-                            className="btn-secondary flex shrink-0 items-center justify-center gap-2 text-sm"
-                          >
-                            <FiCopy /> Copy
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-gray-400">Chưa giao riêng bài tập nào của bài học này cho lớp.</p>
-            )}
-          </section>}
         </div>
 
         <aside className="space-y-6">
-          <section className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
+          <section className="card p-4 sm:p-5">
             <h3 className="mb-3 flex items-center gap-2 font-semibold text-gray-900">
               <FiCalendar className="text-blue-600" /> Nhật ký theo ngày
             </h3>
@@ -650,12 +546,6 @@ export default function AdminTeachingSessions() {
             ) : <p className="text-sm text-gray-400">Chưa có nhật ký buổi dạy. Các buổi đã lưu sẽ hiện theo ngày mới nhất trước.</p>}
           </section>
         </aside>
-      </div>
-
-      <div className="flex justify-end border-t border-gray-200 pt-5">
-        <button type="button" onClick={() => saveSession()} disabled={saving || !canEditSession} className="btn-primary flex items-center justify-center gap-2">
-          <FiSave /> {saving ? 'Đang lưu...' : 'Lưu buổi dạy'}
-        </button>
       </div>
     </div>
   );

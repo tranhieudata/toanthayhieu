@@ -1,3 +1,4 @@
+import StudyOverview from '../components/StudyOverview';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { lessonSections } from '../utils/lessonSections';
@@ -178,6 +179,7 @@ export default function DashboardPage() {
   const [classEnrollments, setClassEnrollments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [exams, setExams] = useState([]);
+  const [taskStatus, setTaskStatus] = useState('loading');
   const [homeworks, setHomeworks] = useState([]);
   const [homeworkSubmissions, setHomeworkSubmissions] = useState({});
   const [chartFilter, setChartFilter] = useState('all'); // 'all' | 'month' | 'range'
@@ -208,19 +210,22 @@ export default function DashboardPage() {
         const homeworkList = r.data || [];
         setHomeworks(homeworkList);
 
+        let failed = false;
         const submissionPairs = await Promise.all(
           homeworkList.map(async (homework) => {
             try {
               const { data } = await api.get(`/homeworks/${homework._id}/my-submission`);
               return [homework._id, data];
-            } catch {
+            } catch (err) {
+              if (err.response?.status !== 404) failed = true;
               return [homework._id, null];
             }
           })
         );
         setHomeworkSubmissions(Object.fromEntries(submissionPairs));
+        setTaskStatus(failed ? 'error' : 'ready');
       })
-      .catch(err => console.error('[Dashboard] homeworks/student/list error:', err?.response?.data || err.message));
+      .catch(() => setTaskStatus('error'));
   }, []);
 
   // Lấy thời gian tạo từ ObjectId (fallback cho record cũ không có createdAt)
@@ -307,7 +312,9 @@ export default function DashboardPage() {
       <Navbar />
       <main className="dashboard-main">
 
-        {/* Profile header */}
+        {!isAdmin && <StudyOverview user={user} enrollments={classEnrollments} homeworks={homeworks}
+          submissions={homeworkSubmissions} status={taskStatus} loading={loading} />}
+        {isAdmin && <>        {/* Profile header */}
         <section className="dashboard-welcome">
           <div className="dashboard-welcome-copy"><p className="dashboard-eyebrow">GÓC HỌC TẬP CỦA BẠN</p><h1>Chào {user?.name},<br /><span>hôm nay mình cùng tiến bộ nhé.</span></h1><p className="dashboard-welcome-description">Một bài học mới, một khoảnh khắc vui. Mỗi chút cố gắng đều đáng được ghi nhận.</p><Link to="/community?compose=photo" className="dashboard-share"><FiCamera /> Chia sẻ khoảnh khắc <FiArrowUpRight /></Link></div>
           <div className="dashboard-profile-card"><span className="dashboard-profile-heart"><FiHeart /></span>
@@ -322,20 +329,7 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        {!isAdmin && (
-          <div className="dashboard-shortcuts">
-            {[
-              { to: '/homeworks', icon: FiBookOpen, title: 'Bài tập', description: 'Ôn lại, hiểu sâu hơn', tone: 'yellow' },
-              { to: '/classes', icon: FiLayers, title: 'Lớp học', description: 'Cùng thầy và các bạn', tone: 'green' },
-              { to: '/exams', icon: FiClipboard, title: 'Đề kiểm tra', description: 'Nhìn lại sự tiến bộ', tone: 'purple' },
-              { to: '/community?tab=challenges', icon: FiAward, title: 'Thử thách tuần', description: 'Thử sức, nhận quà vui', tone: 'orange' },
-            ].map(({ to, icon: Icon, title, description, tone }) => <Link to={to} className={`dashboard-shortcut tone-${tone}`} key={to}><span className="dashboard-shortcut-icon"><Icon /></span><div><b>{title}</b><small>{description}</small></div><FiArrowUpRight className="dashboard-shortcut-arrow" /></Link>)}
-          </div>
-        )}
-
-        {/* Stats */}
-        {!isAdmin && <FriendRequestNotice />}
-        {!isAdmin && <CommunityDashboard />}
+        </>}
         <div className="dashboard-stats">
           {[
             { icon: <FiLayers className="text-blue-600 text-2xl" />, label: 'Lớp học đang tham gia', value: approvedCount, bg: 'bg-blue-50' },
@@ -534,6 +528,11 @@ export default function DashboardPage() {
         )}
         </section>
         </div>
+        {!isAdmin && <>
+          <FriendRequestNotice />
+          <Link to="/community?compose=photo" className="hub-share"><FiCamera/> Chia sẻ khoảnh khắc <FiArrowUpRight/></Link>
+          <CommunityDashboard />
+        </>}
       </main>
     </div>
   );

@@ -246,9 +246,10 @@ export default function StudentHomeworkPage() {
   const [homeworks, setHomeworks] = useState([]);
   const [submissions, setSubmissions] = useState({});
   const [loading, setLoading] = useState(true);
-  const [submittingId, setSubmittingId] = useState(null);
+  const [loadError, setLoadError] = useState(false);
   const [expandedHw, setExpandedHw] = useState(() => params.get('homework'));
   const [uploadingImages, setUploadingImages] = useState({});
+  const [drafts, setDrafts] = useState({});
   const [previewImage, setPreviewImage] = useState(null);
 
   const totalPages = Math.max(1, Math.ceil(homeworks.length / HOMEWORKS_PER_PAGE));
@@ -262,8 +263,11 @@ export default function StudentHomeworkPage() {
   const visibleHomeworks = homeworks.slice(pageStart, pageStart + HOMEWORKS_PER_PAGE);
 
   useEffect(() => {
-    if (linkedHomeworkId) setExpandedHw(linkedHomeworkId);
-  }, [linkedHomeworkId]);
+    if (!linkedHomeworkId || loading) return;
+    setExpandedHw(linkedHomeworkId);
+    const frame = requestAnimationFrame(() => document.getElementById('task-' + linkedHomeworkId)?.scrollIntoView({block:'start'}));
+    return () => cancelAnimationFrame(frame);
+  }, [linkedHomeworkId, loading]);
 
   const changePage = (page) => {
     const nextParams = new URLSearchParams(params);
@@ -366,18 +370,22 @@ export default function StudentHomeworkPage() {
 
       // Load submissions for each homework
       const subs = {};
-      for (const hw of allHomeworks || []) {
-        try {
-          const { data } = await api.get(`/homeworks/${hw._id}/my-submission`);
-          subs[hw._id] = data;
-        } catch (err) {
-          // Keep loading other homework if this request fails.
-          subs[hw._id] = null;
-        }
+      const list = allHomeworks || [];
+      for (let start = 0; start < list.length; start += 6) {
+        await Promise.all(list.slice(start, start + 6).map(async hw => {
+          try {
+            const { data } = await api.get('/homeworks/' + hw._id + '/my-submission');
+            subs[hw._id] = data;
+          } catch {
+            // Never replace a submission whose previous images could not be loaded.
+            subs[hw._id] = { loadFailed: true };
+          }
+        }));
       }
+      setLoadError(false);
       setSubmissions(subs);
     } catch (err) {
-      console.error('Homework load error:', err);
+      setLoadError(true);
       toast.error(err.response?.data?.message || 'Lỗi tải bài tập');
     } finally {
       setLoading(false);
@@ -421,7 +429,8 @@ export default function StudentHomeworkPage() {
       }));
       refreshAccess();
 
-      toast.success('Tải ảnh thành công!');
+      setDrafts(prev => ({ ...prev, [homeworkId]: [] }));
+      toast.success('Đã nộp bài thành công!');
     } catch (err) {
       console.error('Upload error:', err);
       toast.error(err.response?.data?.message || 'Lỗi tải ảnh');
@@ -431,6 +440,7 @@ export default function StudentHomeworkPage() {
   };
 
   const handleRemoveImage = async (homeworkId, imageIndex) => {
+    setUploadingImages(prev => ({ ...prev, [homeworkId]: true }));
     try {
       const currentSub = submissions[homeworkId];
       const newImages = currentSub.submissionImages.filter((_, idx) => idx !== imageIndex);
@@ -449,6 +459,8 @@ export default function StudentHomeworkPage() {
     } catch (err) {
       console.error('Remove image error:', err);
       toast.error(err.response?.data?.message || 'Lỗi xóa ảnh');
+    } finally {
+      setUploadingImages(prev => ({ ...prev, [homeworkId]: false }));
     }
   };
 
@@ -488,6 +500,7 @@ export default function StudentHomeworkPage() {
   };
 
   const getStatus = (submission) => {
+    if (submission?.loadFailed) return { text: 'Chưa tải được', color: 'text-red-600', bg: 'bg-red-50' };
     if (!submission) return { text: 'Chưa nộp', color: 'text-gray-500', bg: 'bg-gray-100' };
     if (submission.status === 'graded') {
       return { text: `Đã chấm: ${submission.score}/${submission.maxScore}`, color: 'text-green-600', bg: 'bg-green-100' };
@@ -515,12 +528,13 @@ export default function StudentHomeworkPage() {
     <div className="study-page study-StudentHomeworkPage" data-theme={theme}>
       <Navbar />
       <div className="study-content">
-        <StudyPageHeading icon={FiBook} eyebrow="HỌC MỘT CHÚT. GIỎI HƠN MỘT CHÚT." title="Bài tập của bạn." description="Từng bài làm nhỏ, từng bước tiến lớn. Nộp bài và nhìn lại hành trình học tập của mình." stats={[
+        <StudyPageHeading icon={FiBook} eyebrow="HỌC MỘT CHÚT. GIỎI HƠN MỘT CHÚT." title="Bài tập của bạn" description="Từng bài làm nhỏ, từng bước tiến lớn. Nộp bài và nhìn lại hành trình học tập của mình." stats={[
           { label: 'Bài được giao', value: homeworks.length },
           { label: 'Đã nộp bài', value: homeworks.filter(hw => submissions[hw._id]?.submissionImages?.length || submissions[hw._id]?.status === 'graded').length },
           { label: 'Đã chấm điểm', value: scoreChartData.length },
         ]} />
 
+        <details className="hub-scores"><summary>Xem biểu đồ điểm bài tập</summary>
         <div className="study-panel mb-6">
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-4">
             <div>
@@ -555,7 +569,8 @@ export default function StudentHomeworkPage() {
           <HomeworkScoreChart data={scoreChartData} />
         </div>
 
-        {homeworks.length === 0 ? (
+        </details>
+        {loadError ? <button className="hub-action" onClick={loadHomeworks}>Tải lại bài tập</button> : homeworks.length === 0 ? (
           <StudyEmptyState icon={FiBook} title="Một khoảng nghỉ nhỏ." description="Bạn chưa có bài tập được giao. Khi thầy cô giao bài mới, chúng sẽ xuất hiện ở đây." />
         ) : (
           <div id="homework-list" className="space-y-4" style={{ scrollMarginTop: '148px' }}>
@@ -574,7 +589,7 @@ export default function StudentHomeworkPage() {
 
               return (
                 <div
-                  key={hw._id}
+                  key={hw._id} id={"task-" + hw._id}
                   className="study-card overflow-hidden"
                 >
                   {/* Header */}
@@ -590,7 +605,7 @@ export default function StudentHomeworkPage() {
                       </p>
                       {hw.dueDate && (
                         <p className="text-sm text-gray-500 mt-1">
-                          Hạn chót: {new Date(hw.dueDate).toLocaleDateString('vi-VN')}
+                          Hạn chót: {new Date(hw.dueDate).toLocaleString('vi-VN', {dateStyle:'short', timeStyle:'short'})}
                         </p>
                       )}
                     </div>
@@ -604,11 +619,13 @@ export default function StudentHomeworkPage() {
 
                   {/* Expanded Content */}
                   {isExpanded && (
-                    <div className="border-t border-gray-200 p-4 bg-gray-50">
+                    <div className="hub-work">
+                      <section>
+                      <h3>Đề bài</h3>
                       {/* Description */}
                       {hw.description && (
                         <div className="mb-6">
-                          <h3 className="font-medium text-gray-900 mb-2">Đề bài:</h3>
+
                           <div
                             className="lesson-content text-gray-700 leading-7 overflow-x-auto"
                             dangerouslySetInnerHTML={{ __html: renderLatexContent(hw.description) }}
@@ -656,6 +673,10 @@ export default function StudentHomeworkPage() {
                         </div>
                       )}
 
+                      {!hw.description && !hw.questionImage?.url && !hw.pdfAttachments?.length && <p>{hw.title}</p>}
+                      </section>
+                      <section>
+                      <h3>Bài làm của bạn</h3>
                       {/* Current Submission Images */}
                       {sub?.submissionImages && sub.submissionImages.length > 0 && (
                         <div className="mb-6">
@@ -679,8 +700,8 @@ export default function StudentHomeworkPage() {
                                     <FiEye className="text-white" size={20} />
                                   </div>
                                 </button>
-                                {sub.status !== 'graded' && (
-                                  <div className="absolute -top-2 -right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition">
+                                {sub.status !== 'graded' && !uploadingImages[hw._id] && (
+                                  <div className="absolute top-1 right-1 flex gap-1">
                                     <label
                                       className="bg-white text-blue-600 rounded-full p-1 shadow cursor-pointer hover:bg-blue-50"
                                       title="Đổi ảnh"
@@ -711,43 +732,12 @@ export default function StudentHomeworkPage() {
                         </div>
                       )}
 
-                      {/* Upload Section */}
-                      {sub?.status !== 'graded' && (
-                        <div className="mb-6">
-                          <h3 className="font-medium text-gray-900 mb-2">Tải lên bài làm:</h3>
-                          <label className="border-2 border-dashed border-blue-300 rounded-lg p-6 text-center cursor-pointer hover:border-blue-500 hover:bg-blue-50 transition block">
-                            <input
-                              type="file"
-                              multiple
-                              accept="image/*"
-                              onChange={(e) => {
-                                if (e.target.files) {
-                                  handleImageUpload(Array.from(e.target.files), hw._id);
-                                }
-                              }}
-                              disabled={uploadingImages[hw._id]}
-                              className="hidden"
-                            />
-                            {uploadingImages[hw._id] ? (
-                              <div className="space-y-2">
-                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-                                <p className="text-sm text-gray-600">Đang tải...</p>
-                              </div>
-                            ) : (
-                              <div className="space-y-2">
-                                <FiUpload size={32} className="mx-auto text-blue-500" />
-                                <p className="text-sm text-gray-700">
-                                  Chọn hoặc kéo ảnh bài làm vào đây
-                                </p>
-                                <p className="text-xs text-gray-500">
-                                  Hỗ trợ JPG, PNG, GIF, WebP. Tối đa 5MB mỗi file.
-                                </p>
-                              </div>
-                            )}
-                          </label>
-                        </div>
-                      )}
-
+                      {sub?.loadFailed ? <button className="hub-action" onClick={loadHomeworks}>Thử tải lại bài làm</button> :
+                        sub?.status !== 'graded' && <SubmissionDraft files={drafts[hw._id] || []}
+                        busy={uploadingImages[hw._id]}
+                        onChange={files => setDrafts(prev => ({ ...prev, [hw._id]: files }))}
+                        onSubmit={() => handleImageUpload(drafts[hw._id], hw._id)} />}
+                      </section>
                       {/* Feedback Section */}
                       {sub?.status === 'graded' && (
                         <div className="bg-white rounded-lg p-4 border border-green-200">
@@ -956,4 +946,42 @@ export default function StudentHomeworkPage() {
       )}
     </div>
   );
+}
+
+
+function DraftImage({ file, remove, busy }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const preview = URL.createObjectURL(file);
+    setUrl(preview);
+    return () => URL.revokeObjectURL(preview);
+  }, [file]);
+  return <div className="hub-preview">
+    {url && <img src={url} alt="Ảnh chờ nộp"/>}
+    <span>{file.name}</span>
+    <button disabled={busy} onClick={remove} aria-label={'Bỏ ảnh ' + file.name}><FiX/></button>
+  </div>;
+}
+
+function SubmissionDraft({ files, onChange, busy, onSubmit }) {
+  function add(list) {
+    if (busy) return;
+    const valid = Array.from(list).filter(file => file.type.startsWith('image/'));
+    if (valid.length !== list.length) toast.error('Vui lòng chọn tệp hình ảnh.');
+    onChange([...files, ...valid]);
+  }
+  return <div className="hub-draft">
+    <label onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); add(e.dataTransfer.files); }}>
+      <input type="file" multiple accept="image/*" disabled={busy} className="sr-only"
+        onChange={e => { add(e.target.files); e.target.value = ''; }}/>
+      <FiUpload size={32}/> Thêm ảnh bài làm
+      <small>Chọn ảnh hoặc kéo thả vào đây</small>
+    </label>
+    {files.map((file,i) => <DraftImage key={i} file={file} busy={busy}
+      remove={() => onChange(files.filter((_,j) => j !== i))}/>)}
+    <button className="hub-action" disabled={!files.length || busy} onClick={onSubmit}>
+      {busy ? 'Đang nộp…' : 'Nộp bài →'}
+    </button>
+    {!!files.length && <small role="status">{busy ? 'Đang tải ảnh lên…' : 'Ảnh mới chưa nộp. Hãy nộp trước khi rời trang.'}</small>}
+  </div>;
 }
