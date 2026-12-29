@@ -120,6 +120,8 @@ app.use('/api/telegram', require('./routes/telegram'));
 app.use('/api/exams', require('./routes/exams'));
 app.use('/api/homeworks', require('./routes/homeworks'));
 app.use('/api/teaching-sessions', require('./routes/teachingSessions'));
+app.use('/api/figures', require('./routes/figures'));
+app.use('/api/assistant', require('./routes/assistant'));
 app.use('/api/levels', require('./routes/levels'));
 app.use('/api/community', require('./routes/community'));
 

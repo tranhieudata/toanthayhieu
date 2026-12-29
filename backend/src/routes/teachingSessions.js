@@ -6,6 +6,7 @@ const {
   getTeachingSessions,
   getTeachingSessionById,
   getTeachingPlanner,
+  getHomeworkOptions,
   getLessonProgress,
   generateParentSummary,
   createTeachingSession,
@@ -15,6 +16,7 @@ const {
 
 router.get('/planner', protect, adminOnly, getTeachingPlanner);
 router.get('/lesson-progress', protect, adminOnly, getLessonProgress);
+router.get('/homework-options', protect, adminOnly, getHomeworkOptions);
 router.get('/week-plan', protect, adminOnly, getWeeklyTeachingPlan);
 router.put('/week-plan', protect, adminOnly, saveWeeklyTeachingPlan);
 router.post('/parent-summary', protect, adminOnly, generateParentSummary);

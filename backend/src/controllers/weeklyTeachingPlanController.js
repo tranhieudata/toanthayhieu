@@ -6,6 +6,7 @@ const Exam = require('../models/Exam');
 const Course = require('../models/Course');
 const { syncWeeklyTeachingSessions } = require('../services/syncWeeklyTeachingSessions');
 const { resolveWeeklyPlanLessons } = require('../services/weeklyPlanLessons');
+const { checkPlannedHomework } = require('../services/sessionHomework');
 const { lessonIdsOf, lessonTitles } = require('../services/sessionLessons');
 
 function validateWeekStart(value) {
@@ -38,7 +39,9 @@ function validateEntries(weekStart, entries) {
     if (!Array.isArray(extras) || extras.length > 19 || !extras.every(id => typeof id === 'string' && mongoose.isValidObjectId(id))) throw new Error('Danh sách bài dự kiến không hợp lệ (tối đa 20 bài mỗi buổi)');
     if (extras.length && !entry.lesson) throw new Error('Bài học thêm phải đi kèm bài học chính');
     const extraLessons = [...new Set(extras)].filter(id => id !== String(entry.lesson));
-    return { class: entry.class, date: entry.date, startTime: entry.startTime, endTime: entry.endTime, lesson: entry.lesson || null, extraLessons, exam: entry.exam || null, isHoliday: entry.isHoliday === true, topic: entry.isHoliday ? '' : (entry.topic || '').trim(), note: (entry.note || '').trim() };
+    const homework = entry.isHoliday ? null : entry.homeworkExams ?? null;
+    if (homework && (!Array.isArray(homework) || homework.length > 20 || !homework.every(id => typeof id === 'string' && mongoose.isValidObjectId(id)))) throw new Error('Bài tập về nhà không hợp lệ (tối đa 20 bài mỗi buổi)');
+    return { class: entry.class, date: entry.date, startTime: entry.startTime, endTime: entry.endTime, lesson: entry.lesson || null, extraLessons, exam: entry.exam || null, ...(homework ? { homeworkExams: [...new Set(homework)] } : {}), isHoliday: entry.isHoliday === true, topic: entry.isHoliday ? '' : (entry.topic || '').trim(), note: (entry.note || '').trim() };
   });
 }
 
@@ -99,6 +102,8 @@ const saveWeeklyTeachingPlan = async (req, res) => {
         entry.topic = lessonTitles(planned).slice(0, 500);
       }
     }
+    await checkPlannedHomework(normalized, async classIds => new Map((await Class.find({ _id: { $in: classIds } }).select('courses'))
+      .map(cls => [String(cls._id), (cls.courses || []).map(String)])));
     const plan = await WeeklyTeachingPlan.findOneAndUpdate({ weekStart }, { $set: { entries: normalized, updatedBy: req.user._id } }, { upsert: true, new: true, runValidators: true });
     try {
       await syncWeeklyTeachingSessions(weekStart, normalized, req.user._id);

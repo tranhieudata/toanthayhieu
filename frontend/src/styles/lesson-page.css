@@ -31,7 +31,6 @@
 .study-page.lesson-page .lesson-slide-button:not(.lesson-slide-button-primary):hover:not(:disabled) { background: var(--study-raised); color: var(--study-accent); border-color: var(--study-border); }
 .study-page.lesson-page .lesson-slide-icon-button { color: var(--study-muted); border-radius: 12px; }
 .study-page.lesson-page .lesson-slide-icon-button:hover { background: var(--study-raised); color: var(--study-accent); }
-.study-page.lesson-page .lesson-slide-icon-button.is-active { background: var(--study-warm); color: var(--study-accent); }
 .study-page.lesson-page .ql-editor { color: var(--study-text); line-height: 1.9; }
 .study-page.lesson-page .ql-editor :is(table td, table th) { border-color: var(--study-border); }
 .study-page.lesson-page .ql-editor table th { background: var(--study-raised); }
@@ -46,3 +45,4 @@
 .lesson-page .lesson-next-links > button { border: 1px solid var(--study-border); border-radius: 18px; }
 @media (min-width: 1024px) { .lesson-outline-panel { position: sticky; top: 150px; } .lesson-outline-panel nav { max-height: calc(100vh - 280px); } }
 @media (max-width: 760px) { .lesson-layout { padding: 23px 16px 50px; } .lesson-page .lesson-article { padding: 20px 16px; border-radius: 23px; } .lesson-heading-meta { line-height: 1.7; } .study-page.lesson-page .lesson-slide-topbar { padding: 12px; } .study-page.lesson-page .lesson-slide-controls { padding: 12px; gap: 8px; } .study-page.lesson-page .lesson-slide-button { min-width: 0; padding: 0 12px; } }
+.lesson-reading-board > .ink-toolbar { top: 150px; }

@@ -1,6 +1,6 @@
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { FiHome, FiUsers, FiCalendar, FiLogOut, FiMenu, FiCheckSquare, FiFile, FiDollarSign, FiSettings, FiTrendingUp, FiClipboard, FiBookOpen, FiLock, FiBox } from 'react-icons/fi';
+import { FiHome, FiUsers, FiCalendar, FiLogOut, FiMenu, FiCheckSquare, FiFile, FiDollarSign, FiSettings, FiTrendingUp, FiClipboard, FiBookOpen, FiLock, FiBox, FiZap } from 'react-icons/fi';
 import { useState } from 'react';
 import { NotificationBell } from '../../components/CommunityWidgets';
 import { FriendRequestNotice } from '../../components/CommunityFriends';
@@ -9,6 +9,7 @@ import { ThemeToggle } from '../../components/ThemeControls';
 
 const navItems = [
   { to: '/admin', icon: <FiHome />, label: 'Tổng quan', exact: true },
+  { to: '/admin/assistant', icon: <FiZap />, label: 'Trợ lý AI' },
   { to: '/admin/content', icon: <FiFile />, label: 'Quản lý nội dung' },
   { to: '/admin/teaching-sessions', icon: <FiBookOpen />, label: 'Buổi dạy' },
   { to: '/admin/students', icon: <FiUsers />, label: 'Học sinh' },

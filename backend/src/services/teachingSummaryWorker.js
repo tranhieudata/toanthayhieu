@@ -1,12 +1,8 @@
-const Class = require('../models/Class');
-const Homework = require('../models/Homework');
-const Exam = require('../models/Exam');
-const Lesson = require('../models/Lesson');
 const TeachingSession = require('../models/TeachingSession');
 const WeeklyTeachingPlan = require('../models/WeeklyTeachingPlan');
 const { findWeeklyPlanEntry } = require('./weeklyPlanLessons');
 const { lessonIdsOf } = require('./sessionLessons');
-const { writeTeachingSummary, parentHomeworkLinks } = require('./teachingSummary');
+const { writeTeachingSummary } = require('./teachingSummary');
 
 const emptySummary = { $in: [null, ''] };
 const lessonStatuses = ['planned', 'completed', 'partial'];
@@ -92,24 +88,11 @@ async function createDueTeachingSummaries(now = new Date()) {
       const plan = await findWeeklyPlanEntry(session.class, session.date, session.startTime);
       if (!matchingPlan(plan, session)) continue;
 
-      const lessonId = session.actualLesson || session.plannedLesson;
-      const [lesson, cls, homeworks] = await Promise.all([
-        lessonId ? Lesson.findById(lessonId).select('title content').lean()
-          : session.plannedExam ? Exam.findById(session.plannedExam).select('title').lean()
-            : { title: plan.topic },
-        Class.findById(session.class).select('name').lean(),
-        lessonId ? Homework.find({ class: session.class, lesson: { $in: lessonIdsOf(session) } }).select('printShareToken printShareEnabled').sort({ createdAt: -1 }).lean() : [],
-      ]);
-      const content = lesson || (plan?.topic?.trim() && { title: plan.topic });
-      if (!content || !cls) continue;
-
-      const { summary } = await writeTeachingSummary({
-        lesson: content, cls, date: session.date, planningTopic: plan?.topic, planningNote: plan?.note,
-        homeworkLinks: parentHomeworkLinks(homeworks, process.env.CLIENT_URL),
-        allowFallback: true,
+      const summary = await writeTeachingSummary({
+        classId: session.class, date: session.date, startTime: session.startTime,
+        lessonIds: lessonIdsOf(session), examId: session.plannedExam, plan,
       });
-      const latestPlan = await findWeeklyPlanEntry(session.class, session.date, session.startTime);
-      if (!matchingPlan(latestPlan, session) || latestPlan?.topic !== plan?.topic || latestPlan?.note !== plan?.note) continue;
+      if (!summary) continue;
 
       await TeachingSession.updateOne({
         _id: session._id, updatedAt: session.updatedAt, summaryRetryAt: retryAt,

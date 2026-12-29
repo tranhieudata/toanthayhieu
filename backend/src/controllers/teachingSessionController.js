@@ -4,11 +4,12 @@ const Class = require('../models/Class');
 const Lesson = require('../models/Lesson');
 const Homework = require('../models/Homework');
 const Exam = require('../models/Exam');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const crypto = require('crypto');
+const { isValidObjectId } = require('mongoose');
 const { sessionDayRange } = require('../services/teachingSessionDates');
 const { planDateKeys, findClassTeachingPlans, findWeeklyPlanEntry } = require('../services/weeklyPlanLessons');
 const { lessonIdsOf, teachingProgress } = require('../services/sessionLessons');
+const { homeworkOptions } = require('../services/sessionHomework');
 const { writeTeachingSummary } = require('../services/teachingSummary');
 
 function lessonIdOf(session) {
@@ -487,30 +488,36 @@ const deleteTeachingSession = async (req, res) => {
   }
 };
 
+// GET /api/teaching-sessions/homework-options?courses=id,id - BTVN để chọn trong kế hoạch tuần
+const getHomeworkOptions = async (req, res) => {
+  try {
+    const courses = String(req.query.courses || '').split(',').filter(Boolean);
+    if (!courses.every(id => isValidObjectId(id))) return res.status(400).json({ message: 'Mã khóa học không hợp lệ' });
+    res.json(await homeworkOptions(courses));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
 const generateParentSummary = async (req, res) => {
   try {
-    const { lessonId, examId, classId, date, startTime, homeworkLinks } = req.body;
-    if (!classId) return res.status(400).json({ message: 'Thiếu lớp' });
-    const planningEntry = date && startTime ? await findWeeklyPlanEntry(classId, date, startTime) : null;
+    const { lessonId, lessonIds = lessonId ? [lessonId] : [], examId, classId, date, startTime, baseUrl } = req.body;
+    if (!classId || !date) return res.status(400).json({ message: 'Thiếu lớp hoặc ngày dạy' });
+    const plan = startTime ? await findWeeklyPlanEntry(classId, date, startTime) : null;
+    if (plan?.isHoliday) return res.status(400).json({ message: 'Buổi này được đánh dấu nghỉ trong kế hoạch tuần.' });
 
-    const [lesson, cls] = await Promise.all([
-      lessonId ? Lesson.findById(lessonId).select('title content')
-        : examId ? Exam.findById(examId).select('title')
-          : planningEntry?.topic?.trim() ? { title: planningEntry.topic } : null,
-      Class.findById(classId).select('name'),
-    ]);
-    if (!lesson) return res.status(404).json({ message: 'Không tìm thấy bài học' });
-
-    if (planningEntry?.isHoliday) return res.status(400).json({ message: 'Buổi này được đánh dấu nghỉ trong kế hoạch tuần.' });
-    res.json(await writeTeachingSummary({
-      lesson, cls, date, homeworkLinks, planningTopic: planningEntry?.topic, planningNote: planningEntry?.note, allowFallback: true,
-    }));
+    const summary = await writeTeachingSummary({
+      classId, date, startTime, lessonIds: lessonIds.map(String), examId, plan, baseUrl: baseUrl || process.env.CLIENT_URL,
+    });
+    if (!summary) return res.status(404).json({ message: 'Không tìm thấy lớp hoặc nội dung buổi học' });
+    res.json({ summary });
   } catch (err) {
     res.status(400).json({ message: err.message });
   }
 };
 
 module.exports = {
+  getHomeworkOptions,
   getLessonProgress,
   getTeachingSessions,
   getTeachingSessionById,

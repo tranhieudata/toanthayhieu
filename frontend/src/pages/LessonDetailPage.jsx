@@ -4,9 +4,11 @@ import { LESSON_SECTIONS, lessonSectionKey, lessonSections } from '../utils/less
 import api, { getUploadUrl } from '../api/axios';
 import toast from 'react-hot-toast';
 import Navbar from '../components/Navbar';
+import InkBoard from '../components/ink/InkBoard';
+import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import '../styles/lesson-page.css';
-import { FiArrowLeft, FiChevronLeft, FiChevronRight, FiDownload, FiFileText, FiCheckCircle, FiClock, FiEdit3, FiLock, FiMaximize2, FiMenu, FiMinimize2, FiMinusCircle, FiTrash2, FiX } from 'react-icons/fi';
+import { FiArrowLeft, FiChevronLeft, FiChevronRight, FiDownload, FiFileText, FiCheckCircle, FiClock, FiLock, FiMaximize2, FiMenu, FiMinimize2, FiX } from 'react-icons/fi';
 import 'katex/dist/katex.min.css';
 import 'quill/dist/quill.snow.css';
 import katex from 'katex';
@@ -175,7 +177,8 @@ function areSlidesEqual(firstSlides, secondSlides) {
 
 function getSlideContentHeight(contentElement) {
   if (!contentElement) return 0;
-  const styles = window.getComputedStyle(contentElement);
+  // The padding belongs to the page inside, so that its margins can be written on.
+  const styles = window.getComputedStyle(contentElement.firstElementChild || contentElement);
   const paddingTop = Number.parseFloat(styles.paddingTop) || 0;
   const paddingBottom = Number.parseFloat(styles.paddingBottom) || 0;
   return Math.max(0, contentElement.clientHeight - paddingTop - paddingBottom);
@@ -193,10 +196,9 @@ function buildLessonSlidesFromMeasurements(revealBlocks, measureElement, content
   return paginateMeasuredBlocks(revealBlocks, measuredBlocks, getSlideContentHeight(contentElement));
 }
 
-const INK_COLORS = ['#dc2626', '#2563eb', '#16a34a', '#111827'];
-
 export default function LessonDetailPage() {
   const { theme } = useTheme();
+  const { user } = useAuth();
   const { lessonId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -207,17 +209,12 @@ export default function LessonDetailPage() {
   const slideRef = useRef(null);
   const slideContentRef = useRef(null);
   const slideMeasureRef = useRef(null);
-  const inkCanvasRef = useRef(null);
-  const isDrawingRef = useRef(false);
-  const lastInkPointRef = useRef(null);
   const [contentMode, setContentMode] = useState('slide');
   const [slideIndex, setSlideIndex] = useState(0);
   const [visibleBlockCount, setVisibleBlockCount] = useState(1);
   const [lessonSlides, setLessonSlides] = useState([]);
   const [isSlideFullscreen, setIsSlideFullscreen] = useState(false);
-  const [isInkMode, setIsInkMode] = useState(false);
-  const [inkTool, setInkTool] = useState('pen');
-  const [inkColor, setInkColor] = useState(INK_COLORS[0]);
+  const [slideWidth, setSlideWidth] = useState(0);
   const [loading, setLoading] = useState(true);
   const [siblings, setSiblings] = useState([]); // danh sách bài học cùng khóa
   const [sidebarOpen, setSidebarOpen] = useState(false); // mobile sidebar toggle
@@ -267,6 +264,8 @@ export default function LessonDetailPage() {
   const currentSlide = lessonSlides[slideIndex] || null;
   const totalSlideBlocks = currentSlide?.blocks?.length || 0;
   const canRevealMore = visibleBlockCount < totalSlideBlocks;
+  // Writing belongs to the first block of the slide and to the width it was laid out for.
+  const slideStart = lessonSlides.slice(0, slideIndex).reduce((sum, slide) => sum + slide.blocks.length, 0);
   const canGoBack = slideIndex > 0 || visibleBlockCount > 1;
 
   useEffect(() => {
@@ -288,6 +287,7 @@ export default function LessonDetailPage() {
         );
         if (!nextSlides.length) return;
 
+        setSlideWidth(slideContentRef.current?.clientWidth || 0);
         setLessonSlides((currentSlides) => (
           areSlidesEqual(currentSlides, nextSlides) ? currentSlides : nextSlides
         ));
@@ -321,65 +321,6 @@ export default function LessonDetailPage() {
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
-
-  useEffect(() => {
-    if (!isSlideFullscreen) setIsInkMode(false);
-  }, [isSlideFullscreen]);
-
-  const resizeInkCanvas = () => {
-    const canvas = inkCanvasRef.current;
-    const stage = canvas?.parentElement;
-    if (!canvas || !stage) return;
-
-    const rect = stage.getBoundingClientRect();
-    const scale = window.devicePixelRatio || 1;
-    const nextWidth = Math.max(1, Math.floor(rect.width * scale));
-    const nextHeight = Math.max(1, Math.floor(rect.height * scale));
-
-    if (canvas.width === nextWidth && canvas.height === nextHeight) return;
-    const previousCanvas = document.createElement('canvas');
-    previousCanvas.width = canvas.width;
-    previousCanvas.height = canvas.height;
-    if (canvas.width && canvas.height) {
-      previousCanvas.getContext('2d').drawImage(canvas, 0, 0);
-    }
-
-    canvas.width = nextWidth;
-    canvas.height = nextHeight;
-    canvas.style.width = `${rect.width}px`;
-    canvas.style.height = `${rect.height}px`;
-
-    const context = canvas.getContext('2d');
-    if (previousCanvas.width && previousCanvas.height) {
-      context.drawImage(previousCanvas, 0, 0, previousCanvas.width, previousCanvas.height, 0, 0, nextWidth, nextHeight);
-    }
-    context.setTransform(scale, 0, 0, scale, 0, 0);
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-  };
-
-  useLayoutEffect(() => {
-    if (contentMode !== 'slide' || !lessonSlides.length) return undefined;
-
-    let frameId = window.requestAnimationFrame(resizeInkCanvas);
-    const handleResize = () => {
-      window.cancelAnimationFrame(frameId);
-      frameId = window.requestAnimationFrame(resizeInkCanvas);
-    };
-
-    window.addEventListener('resize', handleResize);
-    return () => {
-      window.cancelAnimationFrame(frameId);
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [contentMode, isSlideFullscreen, slideIndex, visibleBlockCount, lessonSlides.length]);
-
-  useEffect(() => {
-    const canvas = inkCanvasRef.current;
-    if (!canvas) return;
-    const context = canvas.getContext('2d');
-    context.clearRect(0, 0, canvas.width, canvas.height);
-  }, [slideIndex]);
 
   const handlePreviousSlideStep = () => {
     if (visibleBlockCount > 1) {
@@ -416,82 +357,6 @@ export default function LessonDetailPage() {
     } catch {
       toast.error('Không thể bật toàn màn hình');
     }
-  };
-
-  const handleClearInk = () => {
-    const canvas = inkCanvasRef.current;
-    if (!canvas) return;
-    const context = canvas.getContext('2d');
-    context.clearRect(0, 0, canvas.width, canvas.height);
-  };
-
-  const handleSelectInkTool = (tool) => {
-    setInkTool(tool);
-    setIsInkMode((currentMode) => (currentMode && inkTool === tool ? false : true));
-  };
-
-  const getInkPoint = (event) => {
-    const canvas = inkCanvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-    };
-  };
-
-  const drawInkSegment = (fromPoint, toPoint) => {
-    const context = inkCanvasRef.current?.getContext('2d');
-    if (!fromPoint || !toPoint || !context) return;
-
-    context.globalCompositeOperation = inkTool === 'eraser' ? 'destination-out' : 'source-over';
-    context.strokeStyle = inkTool === 'eraser' ? 'rgba(0, 0, 0, 1)' : inkColor;
-    context.fillStyle = inkTool === 'eraser' ? 'rgba(0, 0, 0, 1)' : inkColor;
-    context.lineWidth = inkTool === 'eraser' ? 22 : 3;
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-    if (fromPoint.x === toPoint.x && fromPoint.y === toPoint.y) {
-      context.beginPath();
-      context.arc(fromPoint.x, fromPoint.y, context.lineWidth / 2, 0, Math.PI * 2);
-      context.fill();
-    } else {
-      context.beginPath();
-      context.moveTo(fromPoint.x, fromPoint.y);
-      context.lineTo(toPoint.x, toPoint.y);
-      context.stroke();
-    }
-    context.globalCompositeOperation = 'source-over';
-  };
-
-  const canDrawWithPointer = (event) => event.pointerType !== 'touch';
-
-  const handleInkPointerDown = (event) => {
-    if (!isInkMode) return;
-    event.preventDefault();
-    if (!canDrawWithPointer(event)) return;
-    resizeInkCanvas();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    isDrawingRef.current = true;
-    const startPoint = getInkPoint(event);
-    lastInkPointRef.current = startPoint;
-    if (startPoint) drawInkSegment(startPoint, startPoint);
-  };
-
-  const handleInkPointerMove = (event) => {
-    if (!isInkMode) return;
-    event.preventDefault();
-    if (!isDrawingRef.current || !canDrawWithPointer(event)) return;
-
-    const nextPoint = getInkPoint(event);
-    const previousPoint = lastInkPointRef.current;
-    drawInkSegment(previousPoint, nextPoint);
-    lastInkPointRef.current = nextPoint;
-  };
-
-  const handleInkPointerUp = (event) => {
-    event.currentTarget.releasePointerCapture?.(event.pointerId);
-    isDrawingRef.current = false;
-    lastInkPointRef.current = null;
   };
 
   const handleSetContentMode = async (mode) => {
@@ -670,54 +535,6 @@ export default function LessonDetailPage() {
                     <div className="lesson-slide-topbar">
                       <span className="lesson-slide-count">Slide {slideIndex + 1}/{lessonSlides.length}</span>
                       <div className="lesson-slide-toolbar">
-                        {isSlideFullscreen && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleSelectInkTool('pen')}
-                              className={`lesson-slide-icon-button ${isInkMode && inkTool === 'pen' ? 'is-active' : ''}`}
-                              title={isInkMode && inkTool === 'pen' ? 'Tắt viết lên slide' : 'Viết lên slide'}
-                              aria-label={isInkMode && inkTool === 'pen' ? 'Tắt viết lên slide' : 'Viết lên slide'}
-                            >
-                              <FiEdit3 size={18} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleSelectInkTool('eraser')}
-                              className={`lesson-slide-icon-button ${isInkMode && inkTool === 'eraser' ? 'is-active is-eraser' : ''}`}
-                              title={isInkMode && inkTool === 'eraser' ? 'Tắt tẩy chi tiết' : 'Tẩy chi tiết'}
-                              aria-label={isInkMode && inkTool === 'eraser' ? 'Tắt tẩy chi tiết' : 'Tẩy chi tiết'}
-                            >
-                              <FiMinusCircle size={18} />
-                            </button>
-                            <div className="lesson-slide-color-palette" aria-label="Chọn màu bút">
-                              {INK_COLORS.map((color) => (
-                                <button
-                                  key={color}
-                                  type="button"
-                                  onClick={() => {
-                                    setInkColor(color);
-                                    setInkTool('pen');
-                                    setIsInkMode(true);
-                                  }}
-                                  className={`lesson-slide-color-button ${inkColor === color ? 'is-active' : ''}`}
-                                  style={{ backgroundColor: color }}
-                                  title="Chọn màu bút"
-                                  aria-label="Chọn màu bút"
-                                />
-                              ))}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={handleClearInk}
-                              className="lesson-slide-icon-button"
-                              title="Xóa nét viết"
-                              aria-label="Xóa nét viết"
-                            >
-                              <FiTrash2 size={18} />
-                            </button>
-                          </>
-                        )}
                         <button
                           type="button"
                           onClick={handleToggleSlideFullscreen}
@@ -730,18 +547,31 @@ export default function LessonDetailPage() {
                       </div>
                       <span className="lesson-slide-count">Ý {Math.min(visibleBlockCount, totalSlideBlocks)}/{totalSlideBlocks || 1}</span>
                     </div>
-                    <div className="lesson-slide-progress" aria-hidden="true">
-                      <div
-                        className="lesson-slide-progress-bar"
-                        style={{
-                          width: `${lessonSlides.length
-                            ? (((slideIndex + (totalSlideBlocks ? visibleBlockCount / totalSlideBlocks : 1)) / lessonSlides.length) * 100)
-                            : 0}%`,
-                        }}
-                      />
-                    </div>
-                    <div className="lesson-slide-stage">
-                      <div ref={slideContentRef} className="ql-editor lesson-slide-content">
+                    <InkBoard
+                      storageKey={`lesson-ink:${lessonId}:slide:${slideStart}@${isSlideFullscreen ? 'full' : 'page'}${slideWidth}`}
+                      storage="sessionStorage"
+                      className="lesson-slide-board"
+                      pageClassName="ql-editor lesson-slide-page"
+                      flatToolbar
+                      fixedWidth={false}
+                      canRedraw={user?.role === 'admin'}
+                      frame={(page) => (
+                        <>
+                        <div className="lesson-slide-progress" aria-hidden="true">
+                          <div
+                            className="lesson-slide-progress-bar"
+                            style={{
+                              width: `${lessonSlides.length
+                                ? (((slideIndex + (totalSlideBlocks ? visibleBlockCount / totalSlideBlocks : 1)) / lessonSlides.length) * 100)
+                                : 0}%`,
+                            }}
+                          />
+                        </div>
+                          <div ref={slideContentRef} className="lesson-slide-content" data-ink-scroll>{page}</div>
+                        </>
+                      )}
+                    >
+                      <div data-ink-content>
                         {currentSlide?.blocks?.slice(0, visibleBlockCount).map((blockHtml, blockIndex) => (
                           <div
                             key={`${slideIndex}-${blockIndex}`}
@@ -750,17 +580,7 @@ export default function LessonDetailPage() {
                           />
                         ))}
                       </div>
-                      <canvas
-                        ref={inkCanvasRef}
-                        className={`lesson-slide-ink-canvas ${isInkMode ? 'is-active' : ''} ${inkTool === 'eraser' ? 'is-eraser' : ''}`}
-                        onPointerDown={handleInkPointerDown}
-                        onPointerMove={handleInkPointerMove}
-                        onPointerUp={handleInkPointerUp}
-                        onPointerCancel={handleInkPointerUp}
-                        onContextMenu={(event) => isInkMode && event.preventDefault()}
-                        aria-hidden="true"
-                      />
-                    </div>
+                    </InkBoard>
                     <div ref={slideMeasureRef} className="ql-editor lesson-slide-measure" aria-hidden="true">
                       {revealBlocks.map((blockHtml, blockIndex) => (
                         <div
@@ -790,10 +610,14 @@ export default function LessonDetailPage() {
                     </div>
                   </div>
                 ) : (
-                  <div
-                    className="ql-editor"
-                    dangerouslySetInnerHTML={{ __html: processedContent }}
-                  />
+                  <InkBoard
+                    storageKey={`lesson-ink:${lessonId}`}
+                    className="lesson-reading-board"
+                    canRedraw={user?.role === 'admin'}
+                    frame={(page) => <div className="lesson-reading-frame">{page}</div>}
+                  >
+                    <div data-ink-content className="ql-editor" dangerouslySetInnerHTML={{ __html: processedContent }} />
+                  </InkBoard>
                 )}
               </div>
             )}
@@ -1028,30 +852,6 @@ export default function LessonDetailPage() {
           background: #e0f2fe;
           color: #1d4ed8;
         }
-        .lesson-slide-icon-button.is-active {
-          background: #fee2e2;
-          color: #dc2626;
-        }
-        .lesson-slide-icon-button.is-eraser {
-          background: #e0f2fe;
-          color: #0369a1;
-        }
-        .lesson-slide-color-palette {
-          display: inline-flex;
-          align-items: center;
-          gap: 5px;
-          padding: 0 4px;
-        }
-        .lesson-slide-color-button {
-          width: 28px;
-          height: 28px;
-          border-radius: 999px;
-          border: 2px solid #ffffff;
-          box-shadow: 0 0 0 1px #cbd5e1;
-        }
-        .lesson-slide-color-button.is-active {
-          box-shadow: 0 0 0 3px #93c5fd;
-        }
         .lesson-slide-progress {
           height: 4px;
           background: #e2e8f0;
@@ -1062,54 +862,46 @@ export default function LessonDetailPage() {
           background: #2563eb;
           transition: width 180ms ease;
         }
-        .lesson-slide-stage {
-          position: relative;
-        }
-        .lesson-slide:fullscreen .lesson-slide-stage {
-          flex: 1;
-          min-height: 0;
-        }
         .lesson-slide-content {
+          display: flex;
+          flex-direction: column;
           height: min(52vh, 520px);
           min-height: 280px;
-          overflow: hidden;
-          padding: 18px 18px 8px;
+          overflow-x: hidden;
+          overflow-y: auto;
+          scrollbar-gutter: stable;
+          scrollbar-width: thin;
+        }
+        .lesson-slide .lesson-slide-page {
+          flex: 1 0 auto;
+          height: auto;
+          overflow: visible;
+          padding: 18px clamp(18px, 3vw, 30px) 8px;
+        }
+        .lesson-slide:fullscreen .lesson-slide-board {
+          flex: 1;
+          min-height: 0;
+          display: flex;
+          flex-direction: column;
         }
         .lesson-slide:fullscreen .lesson-slide-content {
-          height: 100%;
+          flex: 1;
+          height: auto;
           min-height: 0;
-          overflow: hidden;
-          padding: 32px clamp(24px, 6vw, 80px);
-          font-size: 1.25rem;
         }
-        .lesson-slide-ink-canvas {
-          position: absolute;
-          inset: 0;
-          z-index: 2;
-          width: 100%;
-          height: 100%;
-          pointer-events: none;
+        .lesson-reading-frame {
+          overflow-x: auto;
         }
-        .lesson-slide-ink-canvas.is-active {
-          cursor: crosshair;
-          pointer-events: auto;
-          touch-action: none;
-          user-select: none;
-          -webkit-user-select: none;
-          -webkit-touch-callout: none;
-        }
-        .lesson-slide-ink-canvas.is-eraser {
-          cursor: cell;
-        }
-        .lesson-slide-measure {
+        .lesson-slide .lesson-slide-measure {
           position: absolute;
           left: 0;
           top: 0;
           z-index: -1;
           visibility: hidden;
           pointer-events: none;
-          padding: 18px 18px 8px;
+          padding: 18px clamp(18px, 3vw, 30px) 8px;
         }
+        .lesson-slide:fullscreen .lesson-slide-page,
         .lesson-slide:fullscreen .lesson-slide-measure {
           padding: 32px clamp(24px, 6vw, 80px);
           font-size: 1.25rem;

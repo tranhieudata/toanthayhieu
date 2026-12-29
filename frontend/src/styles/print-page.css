@@ -1,0 +1,29 @@
+.print-content h2 { font-size: 1.25rem; font-weight: 700; margin: 1rem 0 .5rem; }
+.print-content h3 { font-size: 1.05rem; font-weight: 700; margin: 1rem 0 .5rem; }
+.print-content p { margin: .4rem 0; }
+.print-page .exam-content > * { position: relative; }
+.print-question { break-inside: avoid; margin-bottom: .9rem; }
+.print-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .15rem 1.25rem; }
+.answer-divider { border: 0; border-top: 1px solid #d1fae5; margin: 1rem 0; }
+.print-page .katex { font-size: 1.04em; }
+.print-page .katex-display { overflow-x: auto; overflow-y: hidden; }
+
+.ink-paper { display: none; }
+/* Tailwind's own classes on these elements come later in the cascade, hence !important. */
+@media print {
+  @page { margin: 16mm 14mm; }
+  body { background: white; }
+  .print-shell { min-height: 0 !important; padding: 0 !important; background: none !important; }
+  .print-page { border: 0 !important; box-shadow: none !important; background: none !important; }
+  .print-page .exam-content { overflow: visible !important; background: none !important; }
+  .print-page:not(.has-ink) { max-width: none !important; padding: 0 !important; }
+  .print-page:not(.has-ink) .screen-only { display: none; }
+  .print-page:not(.has-ink) .exam-content { border: 0 !important; padding: 0 !important; }
+  /* With writing on it, the sheet keeps the exact layout of the screen, only smaller. */
+  .print-page.has-ink { line-height: 1.6; margin: 0 !important; padding: 24px 25px !important; zoom: var(--print-zoom, 1); }
+  .print-page.has-ink .screen-only { visibility: hidden; }
+  .print-page.has-ink .exam-content { border-color: transparent !important; }
+  .print-page.has-ink .exam-content > * { break-inside: avoid; }
+  .print-page .ink-surface { display: none; }
+  .ink-paper { display: block; position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; color: black; }
+}

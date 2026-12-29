@@ -10,6 +10,8 @@ const weeklyTeachingPlanSchema = new mongoose.Schema({
     lesson: { type: mongoose.Schema.Types.ObjectId, ref: 'Lesson', default: null },
     extraLessons: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Lesson' }],
     exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', default: null },
+    // BTVN chosen for the slot; null means the exercises of its lessons, [] means none.
+    homeworkExams: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Exam' }], default: undefined },
     isHoliday: { type: Boolean, default: false },
     topic: { type: String, default: '', maxlength: 500 },
     note: { type: String, default: '', maxlength: 2000 },

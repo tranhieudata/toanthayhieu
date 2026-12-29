@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lessonSections } from '../src/utils/lessonSections.js';
 import {
-  addDays, entryLessonIds, normalizeSearch, withPlanLessons, classPlanGroups, classTeachingCalendar, classWeekPlanEntries, planLessonAutoOpenAt,
+  addDays, automaticHomework, entryLessonIds, normalizeSearch, withPlanLessons, classPlanGroups, classTeachingCalendar, classWeekPlanEntries, planLessonAutoOpenAt,
   teachingDayStatuses, teachingSessionLink, upcomingPlannedLessons, weekStartFor, weekEntries,
 } from '../src/utils/weeklyTeachingPlan.js';
 
@@ -135,4 +135,18 @@ test('lessons are always split into algebra and geometry', () => {
   const sections = lessonSections([{ _id: 1 }, { _id: 2, section: 'geometry' }, { _id: 3, section: 'algebra' }]);
   assert.deepEqual(sections.map(section => [section.label, section.lessons.map(lesson => lesson._id)]), [['Đại số', [1, 3]], ['Hình học', [2]]]);
   assert.equal(lessonSections([]).length, 2);
+});
+
+test('homework follows the chosen lessons and the class', () => {
+  const options = {
+    exams: [
+      { _id: 'free', lesson: 'a', classes: [] }, { _id: 'test', lesson: 'a', classes: [], isTest: true },
+      { _id: 'other', lesson: 'a', classes: ['other'] }, { _id: 'mine', lesson: 'b', classes: ['class'], isTest: true },
+    ],
+    homeworks: [{ _id: 'written', lesson: 'b', class: 'class' }, { _id: 'elsewhere', lesson: 'b', class: 'other' }],
+  };
+  const ids = entry => automaticHomework({ class: 'class', ...entry }, options).map(item => item._id);
+  assert.deepEqual(ids({ lesson: 'a', extraLessons: ['b'] }), ['free', 'mine', 'written']);
+  assert.deepEqual(ids({ exam: 'x' }), []);
+  assert.deepEqual(automaticHomework({ class: 'class', lesson: 'a' }), []);
 });

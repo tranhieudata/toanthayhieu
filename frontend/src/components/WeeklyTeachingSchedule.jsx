@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FiCalendar, FiChevronLeft, FiChevronRight, FiEdit2, FiPlus, FiSave, FiX } from 'react-icons/fi';
+import { FiCalendar, FiChevronLeft, FiChevronRight, FiEdit2, FiPlus, FiSave, FiX, FiZap } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import WeeklyContentPicker from './WeeklyContentPicker';
+import WeeklyHomeworkPicker from './WeeklyHomeworkPicker';
 import useEscape from '../hooks/useEscape';
 import { DAYS, addDays, classPlanGroups, entryKey, entryLessonIds, shortDate, teachingSessionLink, todayKey, weekEntries, weekStartFor } from '../utils/weeklyTeachingPlan';
+import { applyPlanSuggestions, isOpenEntry, planPayload } from '../utils/assistant';
 
-export default function WeeklyTeachingSchedule({ classes }) {
+export default function WeeklyTeachingSchedule({ classes, onSaved }) {
   const [weekStart, setWeekStart] = useState(weekStartFor);
   const [savedEntries, setSavedEntries] = useState([]);
   const [draft, setDraft] = useState([]);
@@ -17,11 +19,16 @@ export default function WeeklyTeachingSchedule({ classes }) {
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [contentByCourse, setContentByCourse] = useState({});
+  const [homeworkOptions, setHomeworkOptions] = useState(null);
   const [loadingContent, setLoadingContent] = useState(false);
   const [contentError, setContentError] = useState('');
   const [progress, setProgress] = useState(null);
   const [openKey, setOpenKey] = useState('');
   const [contentReload, setContentReload] = useState(0);
+  const [request, setRequest] = useState('');
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggested, setSuggested] = useState(null);
+  const suggestRun = useRef(0);
   const today = todayKey();
   const entries = useMemo(() => weekEntries(classes, weekStart, savedEntries), [classes, weekStart, savedEntries]);
   const classMap = useMemo(() => Object.fromEntries(classes.map(cls => [cls._id, cls])), [classes]);
@@ -36,6 +43,8 @@ export default function WeeklyTeachingSchedule({ classes }) {
     api.get('/teaching-sessions/lesson-progress')
       .then(({ data }) => { if (active) setProgress(data); })
       .catch(() => { if (active) setProgress(null); });
+    const homeworkRequest = api.get('/teaching-sessions/homework-options', { params: { courses: courseIdsKey } })
+      .then(({ data }) => { if (active) setHomeworkOptions(data); return true; }).catch(() => false);
     Promise.all(courseIds.map(async courseId => {
       const [lessons, exams] = await Promise.allSettled([
         api.get('/lessons', { params: { course: courseId, summary: true } }),
@@ -43,10 +52,11 @@ export default function WeeklyTeachingSchedule({ classes }) {
       ]);
       return { courseId, lessons: lessons.value?.data || [], exams: exams.value?.data || [], failed: lessons.status === 'rejected' || exams.status === 'rejected' };
     }))
-      .then(items => {
+      .then(async items => {
+        const homeworkLoaded = await homeworkRequest;
         if (!active) return;
         setContentByCourse(Object.fromEntries(items.map(item => [item.courseId, item])));
-        if (items.some(item => item.failed)) setContentError('Một phần danh sách bài học và đề chưa tải được.');
+        if (!homeworkLoaded || items.some(item => item.failed)) setContentError('Một phần danh sách bài học, đề và bài tập chưa tải được.');
       })
       .finally(() => { if (active) setLoadingContent(false); });
     return () => { active = false; };
@@ -72,28 +82,55 @@ export default function WeeklyTeachingSchedule({ classes }) {
       const original = entries.find(item => entryKey(item) === entryKey(entry));
       return entry.topic !== original?.topic || entry.note !== original?.note
         || entryLessonIds(entry).join() !== entryLessonIds(original || {}).join() || (entry.exam || '') !== (original?.exam || '')
+        || (entry.homeworkExams ?? 'auto').toString() !== (original?.homeworkExams ?? 'auto').toString()
         || Boolean(entry.isHoliday) !== Boolean(original?.isHoliday);
     });
     if (hasChanges && !window.confirm('Đóng và bỏ các thay đổi chưa lưu?')) return;
     setEditing(false);
   };
   useEscape(editing, closeEditor);
-  useEffect(() => { if (!editing) setOpenKey(''); }, [editing]);
+  useEffect(() => {
+    if (!editing) setOpenKey('');
+    // An answer that arrives after closing or changing week is ignored.
+    suggestRun.current += 1;
+    setSuggesting(false); setSuggested(null); setRequest('');
+  }, [editing, weekStart]);
+
+  const suggest = async () => {
+    const run = suggestRun.current += 1;
+    setSuggesting(true); setSuggested(null);
+    try {
+      const { data } = await api.post('/assistant/week-plan', { weekStart, entries: planPayload(draft), request });
+      if (suggestRun.current !== run) return;
+      const before = draft;
+      setDraft(current => applyPlanSuggestions(current, data.slots).entries);
+      setSuggested({ before, notices: data.notices || [], count: applyPlanSuggestions(draft, data.slots).filled });
+    } catch (err) { if (suggestRun.current === run) toast.error(err.response?.data?.message || 'AI chưa gợi ý được. Vui lòng thử lại.'); }
+    finally { if (suggestRun.current === run) setSuggesting(false); }
+  };
+  const undoSuggestions = () => {
+    // Only slots still holding the suggestion go back; the teacher's own changes stay.
+    const before = new Map(suggested.before.map(entry => [entryKey(entry), entry]));
+    setDraft(current => current.map(entry => entry.suggestion ? before.get(entryKey(entry)) || entry : entry));
+    setSuggested(null);
+  };
 
   const savePlan = async () => {
     setSaving(true);
     try {
-      const payload = draft.map(({ class: classId, date, startTime, endTime, lesson, extraLessons, exam, topic, note, isHoliday }) => ({ class: classId, date, startTime, endTime, lesson: lesson || null, extraLessons: extraLessons || [], exam: exam || null, topic, note, isHoliday }));
-      const { data } = await api.put('/teaching-sessions/week-plan', { weekStart, entries: payload });
+      const { data } = await api.put('/teaching-sessions/week-plan', { weekStart, entries: planPayload(draft) });
       setSavedEntries(data.entries || []);
       setEditing(false);
       toast.success('Đã lưu kế hoạch và đồng bộ Buổi dạy');
+      onSaved?.();
     } catch (err) { toast.error(err.response?.data?.message || 'Không lưu được kế hoạch tuần'); }
     finally { setSaving(false); }
   };
 
   const updateEntry = (index, field, value) => setDraft(prev => prev.map((entry, i) => i === index ? { ...entry, [field]: value } : entry));
   const plannedCount = draft.filter(entry => entry.isHoliday || entry.lesson || entry.exam || entry.topic?.trim()).length;
+
+  const openCount = draft.filter(entry => entry.date >= today && isOpenEntry(entry)).length;
 
   return (
     <section className="card mb-6 overflow-hidden">
@@ -138,6 +175,16 @@ export default function WeeklyTeachingSchedule({ classes }) {
       {editing && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="weekly-plan-title">
         <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-xl bg-white shadow-xl">
           <div className="flex items-center justify-between border-b p-4"><div><h2 id="weekly-plan-title" className="font-semibold text-gray-900">Kế hoạch tuần {shortDate(weekStart)} – {shortDate(addDays(weekStart, 6))}</h2><p className="mt-1 text-xs text-gray-500">Nội dung đã chọn sẽ được đưa vào mục Buổi dạy khi lưu.</p></div><button type="button" onClick={closeEditor} disabled={saving} title="Đóng (Esc)" aria-label="Đóng" className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"><FiX /></button></div>
+          {!loading && !error && draft.length > 0 && <div className="border-b bg-gray-50 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <input value={request} maxLength={1000} disabled={suggesting || saving} onChange={event => setRequest(event.target.value)} aria-label="Yêu cầu cho AI" placeholder="Yêu cầu cho AI, ví dụ: tuần này ôn thi giữa kì" className="min-w-0 flex-1 basis-56 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              <button type="button" onClick={suggest} disabled={suggesting || saving || !openCount} className="inline-flex items-center gap-2 rounded-lg border border-blue-600 px-3 py-2 text-sm font-medium text-blue-700 disabled:opacity-50"><FiZap />{suggesting ? 'AI đang chọn bài...' : openCount ? `AI gợi ý ${openCount} buổi trống` : 'Không còn buổi trống'}</button>
+            </div>
+            {suggested && <div role="status" className="mt-2 text-sm text-gray-700">
+              <p>Đã điền {suggested.count} buổi, chưa lưu. {suggested.count > 0 && <button type="button" onClick={undoSuggestions} className="text-blue-700 underline">Bỏ gợi ý</button>}</p>
+              {suggested.notices.map(notice => <p key={notice} className="mt-1 text-amber-800">{notice}</p>)}
+            </div>}
+          </div>}
           <div className="space-y-3 overflow-y-auto p-4">
             {loading ? <p className="text-sm text-gray-500">Đang tải...</p> : error ? <p className="text-sm text-red-600">{error}</p> : !draft.length ? <p className="text-sm text-gray-500">Tuần này chưa có lịch dạy. Thêm lịch học trong mục Lớp học trước khi lập kế hoạch.</p> : draft.map((entry, index) => {
               const groups = classPlanGroups(classMap[entry.class], contentByCourse).filter(group => group.lessons.length || group.exams.length);
@@ -148,8 +195,11 @@ export default function WeeklyTeachingSchedule({ classes }) {
                 </h3>
                 <WeeklyContentPicker entry={entry} groups={groups} progress={progress?.[entry.class]} progressReady={Boolean(progress)} loading={loadingContent} disabled={saving}
                   open={openKey === entryKey(entry)} onOpenChange={open => setOpenKey(open ? entryKey(entry) : '')}
-                  onChange={next => setDraft(prev => prev.map((item, i) => i === index ? next : item))} />
-                <label className="mt-3 block text-xs font-medium text-gray-600">{entry.isHoliday ? 'Ghi chú buổi nghỉ' : 'Ghi chú cho buổi dạy và tóm tắt'}<textarea value={entry.note} maxLength={2000} disabled={saving} onChange={e => updateEntry(index, 'note', e.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800" /></label>
+                  onChange={next => setDraft(prev => prev.map((item, i) => i === index ? { ...next, suggestion: '' } : item))} />
+                {entry.suggestion && <p className="mt-2 text-sm text-blue-700">AI gợi ý: {entry.suggestion}</p>}
+                {!entry.isHoliday && (entry.lesson || entry.exam || entry.topic?.trim()) && <WeeklyHomeworkPicker entry={entry} groups={groups} options={homeworkOptions} loading={loadingContent} disabled={saving}
+                  onChange={value => updateEntry(index, 'homeworkExams', value)} />}
+                <label className="mt-3 block text-xs font-medium text-gray-600">{entry.isHoliday ? 'Ghi chú buổi nghỉ' : 'Ghi chú của thầy (không gửi phụ huynh)'}<textarea value={entry.note} maxLength={2000} disabled={saving} onChange={e => updateEntry(index, 'note', e.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800" /></label>
               </section>;
             })}
           </div>

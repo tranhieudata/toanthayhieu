@@ -4,14 +4,11 @@ const mongoose = require('mongoose');
 const TeachingSession = require('../src/models/TeachingSession');
 const WeeklyTeachingPlan = require('../src/models/WeeklyTeachingPlan');
 const { completeEndedSessions, createDueTeachingSummaries, restoreTopicSessions } = require('../src/services/teachingSummaryWorker');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { syncWeeklyTeachingSessions } = require('../src/services/syncWeeklyTeachingSessions');
 const { generateParentSummary, createTeachingSession, updateTeachingSession } = require('../src/controllers/teachingSessionController');
 
 test('summaries appear after class for topics, exams and completed manual lessons without replacing edits', async () => {
   const database = `summary_test_${Date.now()}_${process.pid}`;
-  const key = process.env.GEMINI_API_KEY;
-  delete process.env.GEMINI_API_KEY;
   try {
     await mongoose.connect(`mongodb://127.0.0.1:27017/${database}`, { serverSelectionTimeoutMS: 3000 });
     const date = '2026-12-14';
@@ -65,18 +62,13 @@ test('summaries appear after class for topics, exams and completed manual lesson
       assert.equal(saved.teacherNote, 'Giữ lại');
     }
   } finally {
-    if (key !== undefined) process.env.GEMINI_API_KEY = key;
     if (mongoose.connection.readyState === 1 && mongoose.connection.name === database) await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   }
 });
 
-test('failed Gemini attempts preserve completed lessons and restore missing topic journals once', async t => {
+test('summaries keep private notes out and restore missing topic journals once', async () => {
   const database = `fallback_test_${Date.now()}_${process.pid}`;
-  const key = process.env.GEMINI_API_KEY;
-  process.env.GEMINI_API_KEY = 'test-only';
-  const generateContent = t.mock.fn(async () => { throw new Error('simulated outage'); });
-  t.mock.method(GoogleGenerativeAI.prototype, 'getGenerativeModel', () => ({ generateContent }));
   try {
     await mongoose.connect(`mongodb://127.0.0.1:27017/${database}`, { serverSelectionTimeoutMS: 3000 });
     const id = new mongoose.Types.ObjectId();
@@ -96,13 +88,10 @@ test('failed Gemini attempts preserve completed lessons and restore missing topi
     const records = await TeachingSession.find().sort({ startTime: 1 });
     assert.equal(records.length, 2);
     assert.ok(records[0].actualLesson.equals(id));
-    assert.match(records[0].summary, /Ôn tập hình học/);
+    assert.match(records[0].summary, /Học nội dung: Bài chung/);
     assert.doesNotMatch(records[0].summary, /Ghi chú riêng|tổng quát/);
     assert.match(records[1].summary, /Phân số/);
-    assert.ok(generateContent.mock.callCount() >= 4);
   } finally {
-    if (key === undefined) delete process.env.GEMINI_API_KEY;
-    else process.env.GEMINI_API_KEY = key;
     if (mongoose.connection.readyState === 1 && mongoose.connection.name === database) await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   }

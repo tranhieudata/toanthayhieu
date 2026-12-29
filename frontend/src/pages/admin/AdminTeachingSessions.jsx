@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api, { getUploadUrl } from '../../api/axios';
 import TeachingDatePicker from '../../components/TeachingDatePicker';
 import LessonAssignments from '../../components/LessonAssignments';
@@ -341,35 +341,35 @@ export default function AdminTeachingSessions() {
     }
   };
 
-  const generateSummaryWithGemini = async () => {
+  const generateSummary = async () => {
     if (!canEditSession) return;
     const requestId = plannerRequestRef.current;
     setGeneratingSummary(true);
     try {
       const { data } = await api.post('/teaching-sessions/parent-summary', {
         classId: selectedClassId,
-        lessonId: selectedLessonId,
+        lessonIds: sessionLessons.map(lesson => lesson._id),
         examId: selectedExam?._id,
         date: sessionDate,
         startTime: selectedSlot?.startTime || currentSession?.startTime || sessionStartTime,
-        homeworkLinks: planner.homeworks.map(parentShareUrl).filter(Boolean),
+        baseUrl: window.location.origin,
       });
       if (requestId !== plannerRequestRef.current) return;
       setForm((prev) => ({ ...prev, summary: data.summary || prev.summary }));
-      toast.success(data.source === 'fallback' ? 'Đã tạo tóm tắt dự phòng, Gemini đang lỗi hoặc chưa cấu hình' : 'Đã tạo tóm tắt gửi phụ huynh');
+      toast.success('Đã tạo nhận xét theo mẫu, bấm Lưu buổi dạy để lưu');
     } catch (err) {
-      if (requestId === plannerRequestRef.current) toast.error(err.response?.data?.message || err.message || 'Không tạo được tóm tắt bằng Gemini');
+      if (requestId === plannerRequestRef.current) toast.error(err.response?.data?.message || err.message || 'Không tạo được nhận xét');
     } finally {
       setGeneratingSummary(false);
     }
   };
 
   const copyParentSummary = async () => {
-    const text = form.summary?.trim().replace(/^\/print\/homework\/\S+$/gm, path => `${window.location.origin}${path}`);
-    if (!text) return toast.error('Chưa có nội dung tóm tắt để copy');
+    const text = form.summary?.trim().replace(/(^|\s)(\/print\/(?:homework|exam)\/\S+)/g, `$1${window.location.origin}$2`);
+    if (!text) return toast.error('Chưa có nhận xét để copy');
     try {
       await navigator.clipboard?.writeText(text);
-      toast.success('Đã copy tóm tắt gửi phụ huynh');
+      toast.success('Đã copy nhận xét gửi phụ huynh');
     } catch {
       toast.error('Không copy được nội dung');
     }
@@ -477,7 +477,13 @@ export default function AdminTeachingSessions() {
       {loadingPlanner && <p role="status" className="text-sm text-gray-500">Đang tải kế hoạch dạy…</p>}
       {planner && <div className="grid gap-4 sm:grid-cols-2">
         <TeachingPlanCard title="Kế hoạch buổi trước" plan={planner.previousPlan} empty="Chưa có kế hoạch buổi trước cho lớp này." />
-        <TeachingPlanCard title="Kế hoạch buổi đã chọn" plan={selectedSlot} empty="Chưa có kế hoạch cho lớp vào ngày đã chọn." />
+        <div>
+          <TeachingPlanCard title="Kế hoạch buổi đã chọn" plan={selectedSlot} empty="Chưa có kế hoạch cho lớp vào ngày đã chọn." />
+          {selectedSlot && !selectedSlot.isHoliday && <Link className="mt-2 inline-flex items-center gap-2 py-1 text-sm font-medium text-blue-700 hover:underline"
+            to={`/admin/assistant?${new URLSearchParams({ tab: 'prep', classId: selectedClassId, date: sessionDate, startTime: selectedSlot.startTime, endTime: selectedSlot.endTime || '', topic: selectedSlot.topic || '' })}`}>
+            <FiZap /> Soạn bài với trợ lý AI
+          </Link>}
+        </div>
       </div>}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -514,14 +520,14 @@ export default function AdminTeachingSessions() {
 
             <div className="mt-4">
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor="teaching-summary" className="block text-xs font-medium text-gray-500">Tóm tắt buổi học gửi phụ huynh</label>
+                <label htmlFor="teaching-summary" className="mr-auto block text-xs font-medium text-gray-500">Nhận xét gửi phụ huynh</label>
                 {hasContent && <button
                   type="button"
-                  onClick={generateSummaryWithGemini}
+                  onClick={generateSummary}
                   disabled={generatingSummary || !canEditSession}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-100 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
                 >
-                  <FiZap size={14} /> {generatingSummary ? 'Đang tạo...' : 'Tóm tắt bằng Gemini'}
+                  <FiFileText size={14} /> {generatingSummary ? 'Đang tạo...' : form.summary?.trim() ? 'Tạo lại theo mẫu' : 'Tạo theo mẫu'}
                 </button>}
                 <button
                   type="button"
@@ -534,25 +540,25 @@ export default function AdminTeachingSessions() {
               </div>
               {!loadingPlanner && !form.summary?.trim() && (
                 <p role="status" className="mb-2 text-xs text-gray-500">
-                  {!sessionDate ? 'Chọn ngày dạy để xem tóm tắt.'
-                    : selectedSlot?.isHoliday ? 'Buổi nghỉ không có tóm tắt.'
-                    : !hasContent ? 'Chọn bài học hoặc đề trong kế hoạch tuần để dùng Gemini.'
-                    : refreshSessionId && summaryEndTime ? `Tóm tắt sẽ tự cập nhật sau ${summaryEndTime}. Bạn cũng có thể tạo ngay bằng Gemini.`
-                    : 'Bấm Tóm tắt bằng Gemini để tạo nội dung, sau đó lưu buổi dạy.'}
+                  {!sessionDate ? 'Chọn ngày dạy để xem nhận xét.'
+                    : selectedSlot?.isHoliday ? 'Buổi nghỉ không có nhận xét.'
+                    : !hasContent ? 'Chọn bài học hoặc đề trong kế hoạch tuần để tạo nhận xét.'
+                    : refreshSessionId && summaryEndTime ? `Nhận xét sẽ tự tạo sau ${summaryEndTime}. Bạn cũng có thể tạo ngay.`
+                    : 'Bấm Tạo theo mẫu, xem lại rồi lưu buổi dạy.'}
                 </p>
               )}
               <textarea
                 id="teaching-summary"
                 disabled={!canEditSession}
-                className="input-field min-h-[120px]"
+                className="input-field min-h-[210px]"
                 value={form.summary}
                 onChange={(event) => setForm((prev) => ({ ...prev, summary: event.target.value }))}
-                placeholder="Ví dụ: Hôm nay con học hằng đẳng thức đáng nhớ, cần nắm 3 công thức chính và luyện thêm dạng rút gọn biểu thức."
+                placeholder="Kính gửi phụ huynh lớp…"
               />
             </div>
 
-            <label className="mt-4 block text-sm text-gray-600">Nhận xét của giáo viên
-              <textarea rows={3} disabled={!canEditSession} className="input-field mt-1" value={form.teacherNote} onChange={event => setForm(prev => ({ ...prev, teacherNote: event.target.value }))} placeholder="Nhận xét được lưu trên web hoặc gửi qua Telegram..." />
+            <label className="mt-4 block text-sm text-gray-600">Ghi chú riêng của giáo viên
+              <textarea rows={3} disabled={!canEditSession} className="input-field mt-1" value={form.teacherNote} onChange={event => setForm(prev => ({ ...prev, teacherNote: event.target.value }))} placeholder="Chỉ lưu trong nhật ký, không có trong nhận xét gửi phụ huynh" />
             </label>
 
             {selectedLessonId && <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -611,7 +617,7 @@ export default function AdminTeachingSessions() {
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-gray-400">Chưa có bài tập nào gắn với bài học này.</p>
+              <p className="text-sm text-gray-400">Chưa giao riêng bài tập nào của bài học này cho lớp.</p>
             )}
           </section>}
         </div>

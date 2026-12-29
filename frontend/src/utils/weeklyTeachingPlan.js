@@ -71,6 +71,17 @@ export function withPlanLessons(entry, ids, titleOf = () => '') {
   return { ...entry, isHoliday: false, exam: null, lesson, extraLessons, topic: ids.map(titleOf).filter(Boolean).join(' + ').slice(0, 500) };
 }
 
+// Same rule as the server: exercises of the chosen lessons, unless they were given
+// to other classes only or are a test that no class has yet.
+export function automaticHomework(entry, { exams = [], homeworks = [] } = {}) {
+  const classId = String(entry.class?._id || entry.class);
+  const lessons = entry.exam ? [] : entryLessonIds(entry);
+  return lessons.flatMap(lesson => [
+    ...exams.filter(exam => exam.lesson === lesson && (exam.classes.length ? exam.classes.includes(classId) : !exam.isTest)),
+    ...homeworks.filter(homework => homework.lesson === lesson && homework.class === classId),
+  ]);
+}
+
 export function normalizeSearch(text) {
   return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
 }

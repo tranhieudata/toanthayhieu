@@ -45,6 +45,7 @@ import AdminExamGrade from './pages/admin/AdminExamGrade';
 import AdminExamGrading from './pages/admin/AdminExamGrading';
 import AdminHomework from './pages/admin/AdminHomework';
 import AdminTeachingSessions from './pages/admin/AdminTeachingSessions';
+import AdminAssistant from './pages/admin/AdminAssistant';
 import StudentExamsPage from './pages/StudentExamsPage';
 import StudentExamDetailPage from './pages/StudentExamDetailPage';
 
@@ -134,6 +135,7 @@ function App() {
             <Route path="students" element={<AdminStudents />} />
             <Route path="classes" element={<AdminClasses />} />
             <Route path="teaching-sessions" element={<AdminTeachingSessions />} />
+            <Route path="assistant" element={<AdminAssistant />} />
             <Route path="enrollments" element={<AdminEnrollments />} />
             <Route path="exams" element={<AdminExams />} />
             <Route path="exams/new" element={<AdminExamEditor />} />

@@ -92,12 +92,10 @@ html[data-theme='dark'] .ql-toolbar.ql-snow .ql-stroke { stroke: var(--theme-mut
 html[data-theme='dark'] .ql-toolbar.ql-snow button.ql-active .ql-stroke { stroke: #93c5fd; }
 html[data-theme='dark'] .ql-editor :is(pre, code) { background: var(--theme-raised); color: var(--theme-text); }
 html[data-theme='dark'] .ql-editor a { color: #93c5fd; }
-html[data-theme='dark'] :is(.lesson-content-modebar, .lesson-slide, .lesson-slide:fullscreen, .lesson-slide-topbar, .lesson-slide-controls, .lesson-slide-button, .print-ink-toolbar) { background: var(--theme-surface); color: var(--theme-text); border-color: var(--theme-border); }
-html[data-theme='dark'] :is(.lesson-mode-button, .lesson-slide-count, .lesson-slide-icon-button, .print-ink-button) { color: var(--theme-muted); }
-html[data-theme='dark'] :is(.lesson-mode-button.is-active, .print-ink-print-button) { color: white; }
-html[data-theme='dark'] :is(.lesson-slide-icon-button.is-active, .print-ink-button.is-active) { background: var(--theme-danger-bg); color: var(--theme-danger-text); }
-html[data-theme='dark'] :is(.lesson-slide-icon-button.is-eraser, .print-ink-button.is-eraser) { background: var(--theme-info-bg); color: #93c5fd; }
-html[data-theme='dark'] :is(.lesson-mode-button:hover:not(:disabled), .lesson-slide-icon-button:hover, .lesson-slide-button:hover:not(:disabled), .print-ink-button:hover) { background: var(--theme-raised); color: #93c5fd; }
+html[data-theme='dark'] :is(.lesson-content-modebar, .lesson-slide, .lesson-slide:fullscreen, .lesson-slide-topbar, .lesson-slide-controls, .lesson-slide-button) { background: var(--theme-surface); color: var(--theme-text); border-color: var(--theme-border); }
+html[data-theme='dark'] :is(.lesson-mode-button, .lesson-slide-count, .lesson-slide-icon-button) { color: var(--theme-muted); }
+html[data-theme='dark'] :is(.lesson-mode-button.is-active) { color: white; }
+html[data-theme='dark'] :is(.lesson-mode-button:hover:not(:disabled), .lesson-slide-icon-button:hover, .lesson-slide-button:hover:not(:disabled)) { background: var(--theme-raised); color: #93c5fd; }
 html[data-theme] { scrollbar-color: var(--theme-border) var(--theme-bg); }
 
 .theme-toggle { display: inline-grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border: 1px solid var(--theme-border); border-radius: 50%; background: var(--theme-surface); color: var(--theme-text); font-size: 18px; }

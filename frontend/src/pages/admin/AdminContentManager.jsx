@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
-import { FiBook, FiClock, FiPlus, FiEdit2, FiTrash2, FiX, FiChevronRight, FiPrinter, FiSearch, FiZap, FiExternalLink } from 'react-icons/fi';
+import { FiBook, FiClock, FiPlus, FiRepeat, FiEdit2, FiTrash2, FiX, FiChevronRight, FiPrinter, FiSearch, FiZap, FiExternalLink } from 'react-icons/fi';
 import VN_MATH_CURRICULUM from '../../utils/vnMathCurriculum';
 import { openAuthenticatedPage } from '../../utils/authSession';
 import { gradeNumber } from '../../utils/classGrade';
@@ -41,6 +41,8 @@ export default function AdminContentManager() {
   const [coursesStatus, setCoursesStatus] = useState('loading');
   const [lessonsStatus, setLessonsStatus] = useState('loading');
   const [lessonReload, setLessonReload] = useState(0);
+  const [movingLessons, setMovingLessons] = useState(false);
+  const [homework, setHomework] = useState([]);
   const [showAutoLesson, setShowAutoLesson] = useState(false);
   const [curriculum, setCurriculum] = useState(VN_MATH_CURRICULUM);
   const [autoLessonTopic, setAutoLessonTopic] = useState('');
@@ -141,6 +143,17 @@ export default function AdminContentManager() {
       .catch(() => {});
   }, []);
 
+  // Bài tập của từng bài học, hiện ngay dưới tên bài
+  useEffect(() => {
+    if (!selectedCourseId) return undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
+    api.get('/teaching-sessions/homework-options', { params: { courses: selectedCourseId }, signal })
+      .then(({ data }) => { if (!signal.aborted) setHomework([...data.exams.map(exam => ({ ...exam, isExam: true })), ...data.homeworks]); })
+      .catch(() => { if (!signal.aborted) toast.error('Không tải được bài tập về nhà của các bài học', { id: 'lesson-homework' }); });
+    return () => controller.abort();
+  }, [selectedCourseId, assignmentVersion, lessonReload]);
+
   // Load courses
   useEffect(() => {
     loadCourses();
@@ -151,6 +164,8 @@ export default function AdminContentManager() {
     setSelectedLesson(null);
     setCreatingExam(false);
     setSearchLesson('');
+    setMovingLessons(false);
+    setHomework([]);
     setAutoLessonTopic('');
     if (!selectedCourseId) return;
 
@@ -399,6 +414,7 @@ export default function AdminContentManager() {
   };
 
   useEscape(Boolean(selectedLesson) && !creatingExam && !exerciseModal, () => setSelectedLesson(null));
+  useEscape(movingLessons && !selectedLesson, () => setMovingLessons(false));
   useEscape(courseModal, () => { if (!loading) setCourseModal(false); });
 
   const sortedCourses = useMemo(() => {
@@ -604,6 +620,9 @@ export default function AdminContentManager() {
                 <FiSearch aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input type="search" aria-label="Tìm bài học" placeholder="Tìm bài học, không cần gõ dấu" className="input-field pl-9" value={searchLesson} onChange={e => setSearchLesson(e.target.value)} />
               </label>
+              <button type="button" aria-pressed={movingLessons} disabled={lessonsStatus !== 'ready' || !lessons.length} onClick={() => setMovingLessons(value => !value)}
+                title="Chuyển bài giữa Đại số và Hình học" aria-label="Chuyển Đại số / Hình học" className={`${movingLessons ? 'btn-primary' : 'btn-secondary'} flex items-center gap-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`}>
+                <FiRepeat size={16} /> <span className="hidden sm:inline">Chuyển Đại số / Hình học</span></button>
               <button type="button" aria-expanded={showAutoLesson} onClick={() => setShowAutoLesson(value => !value)} title="Tạo từ chủ đề" aria-label="Tạo từ chủ đề" className="btn-secondary flex items-center gap-2 text-sm"><FiZap size={16} /> <span className="hidden sm:inline">Tạo từ chủ đề</span></button>
             </div>
             {showAutoLesson && <div className="mb-3 flex flex-wrap items-end gap-2 rounded-xl border border-gray-200 bg-white p-3">
@@ -626,6 +645,7 @@ export default function AdminContentManager() {
               <button type="button" onClick={handleAutoCreateLessonFromTopic} disabled={autoCreatingLesson || !autoLessonTopic} className="btn-primary text-sm">{autoCreatingLesson ? 'Đang tạo…' : 'Tạo bài'}</button>
             </div>}
             <LessonBoard key={selectedCourseId} lessons={lessons} loading={lessonsStatus === 'loading'} error={lessonsStatus === 'error'} search={searchLesson}
+              homework={homework} moving={movingLessons} onMovingEnd={() => setMovingLessons(false)}
               onRetry={() => setLessonReload(value => value + 1)} onOpen={setSelectedLesson} onEdit={openEditLesson} onView={openLessonAsStudent}
               onDelete={handleDeleteLesson} onToggle={handleToggleLesson} onCreate={openCreateLesson} onMove={moveLessons} onReorder={handleLessonReorder} />
           </div>
