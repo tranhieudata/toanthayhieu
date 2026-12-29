@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api/axios';
+import TodayShortcuts from '../../components/TodayShortcuts';
 import WeeklyTeachingSchedule from '../../components/WeeklyTeachingSchedule';
 import StudyGeometry from '../../components/StudyGeometry';
 import { FiUsers, FiBookOpen, FiArrowRight, FiCalendar, FiLogIn, FiClock, FiEdit3, FiCheckSquare, FiClipboard, FiLayers } from 'react-icons/fi';
@@ -64,6 +65,7 @@ export default function AdminDashboard() {
           <Link key={path} to={path}><Icon/>{title}</Link>)}</div>
       </section>
     </div>
+    <TodayShortcuts admin />
     {statsError && <p role="alert">Không tải được thống kê. <button className="underline" onClick={retryStats}>Thử lại</button></p>}
     {classError && <p role="alert">Không tải được lớp và lịch dạy. <button className="underline" onClick={retryClasses}>Thử lại</button></p>}
     <div className="admin-figures">

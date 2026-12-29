@@ -1,3 +1,4 @@
+import TodayShortcuts from './TodayShortcuts';
 import StudyGeometry from './StudyGeometry';
 import { Link } from 'react-router-dom';
 import { FiArrowRight, FiBookOpen, FiPlay, FiEdit3, FiClock } from 'react-icons/fi';
@@ -29,6 +30,7 @@ export default function StudyOverview({ user, enrollments, homeworks, submission
   const message = status === 'error' ? 'Chưa tải đủ dữ liệu bài tập.' : status === 'loading' ? 'Đang tải bài tập…' : '';
   return <section className="hub-overview">
     <h1>Chào {user.name}!</h1>
+    <TodayShortcuts />
     <div className="hub-grid">
       <article className="hub-feature">
         <StudyGeometry />

@@ -28,7 +28,7 @@ async function shareToken(Model, doc) {
 
 // `chosen` holds the exam ids picked in the weekly plan: an empty list means no
 // homework, null or undefined means the exercises of the lessons in the session.
-async function sessionHomework({ classId, lessonIds = [], chosen }) {
+async function sessionAssignments({ classId, lessonIds = [], chosen }) {
   const manual = Array.isArray(chosen);
   if (manual ? !chosen.length : !lessonIds.length) return [];
   const exams = await Exam.find(manual ? { _id: { $in: chosen } } : { lesson: { $in: lessonIds } })
@@ -43,21 +43,30 @@ async function sessionHomework({ classId, lessonIds = [], chosen }) {
   for (const exam of exams) {
     const given = homeworks.find(homework => idOf(homework.sourceExam) === idOf(exam));
     if (!manual && (given ? given.isPublished === false : !isAutomaticHomework(exam, classId))) continue;
-    // Homework given to the class has its own page; other exercises use the exam page.
-    const path = !given ? `/print/exam/${await shareToken(Exam, exam)}`
-      : given.printShareEnabled === false ? '' : `/print/homework/${await shareToken(Homework, given)}`;
-    items.push({ title: exam.title, path, rank: order.indexOf(idOf(manual ? exam : exam.lesson)) });
+    items.push({ title: exam.title, exam, homework: given, rank: order.indexOf(idOf(manual ? exam : exam.lesson)) });
   }
   const examIds = new Set(exams.map(idOf));
   for (const homework of homeworks) {
     if (examIds.has(idOf(homework.sourceExam)) || homework.isPublished === false) continue;
     items.push({
       title: homework.title,
-      path: homework.printShareEnabled === false ? '' : `/print/homework/${await shareToken(Homework, homework)}`,
+      homework,
       rank: order.indexOf(idOf(homework.lesson)),
     });
   }
-  return items.sort((a, b) => a.rank - b.rank).map(({ title, path }) => ({ title, path }));
+  return items.sort((a, b) => a.rank - b.rank);
+}
+
+// Only create public print links when an explicit sharing workflow needs them.
+async function sessionHomework(options) {
+  const items = await sessionAssignments(options);
+  const links = [];
+  for (const { title, homework, exam } of items) {
+    const path = !homework ? `/print/exam/${await shareToken(Exam, exam)}`
+      : homework.printShareEnabled === false ? '' : `/print/homework/${await shareToken(Homework, homework)}`;
+    links.push({ title, path });
+  }
+  return links;
 }
 
 // Exercises of every lesson in these courses, for the weekly plan picker and the lesson list.
@@ -110,4 +119,4 @@ async function checkPlannedHomework(entries, classCoursesOf) {
   }
 }
 
-module.exports = { sessionHomework, homeworkOptions, checkPlannedHomework };
+module.exports = { sessionAssignments, sessionHomework, homeworkOptions, checkPlannedHomework };

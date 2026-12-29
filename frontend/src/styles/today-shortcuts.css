@@ -1,0 +1,15 @@
+.today-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:14px; margin:18px 0; }
+.today-shortcut { border:1px solid var(--theme-border); border-radius:16px; background:var(--theme-surface); color:var(--ink); }
+.today-shortcut :is(button,a) { display:flex; width:100%; gap:12px; align-items:center; border-radius:15px; padding:15px 18px; text-align:left; color:inherit; transition:background .16s; }
+.today-shortcut :is(button:enabled,a):hover { background:var(--tint); }
+.today-shortcut button:disabled { cursor:default; }
+.today-shortcut .today-icon { display:grid; place-items:center; flex:none; width:42px; height:42px; font-size:21px; border-radius:13px; color:#2458cc; background:#e8efff; }
+.today-shortcut + .today-shortcut .today-icon { background:#def8ee; color:#04775d; }
+.today-shortcut span:not(.today-icon) { flex:1; min-width:0; font-size:15px; overflow-wrap:anywhere; }
+.today-shortcut small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:13px; opacity:.75; }
+.today-shortcut svg { flex:none; }
+.today-shortcut li { border-top:1px solid var(--theme-border); }
+@media(max-width:680px) {
+  .today-shortcuts { grid-template-columns:minmax(0,1fr); gap:9px; }
+  .today-shortcut :is(button,a) { padding:12px; }
+}
