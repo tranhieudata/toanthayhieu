@@ -27,7 +27,7 @@ const groups = [
     ['/admin/enrollments', FiCheckSquare, 'Đơn xét duyệt'],
     ['/admin/community', FiUsers, 'Cộng đồng & thử thách'],
     ['/community?tab=friends', FiMessageCircle, 'Bạn bè & trò chuyện'],
-    ['/new?manage=true', FiEdit3, 'Bài viết & SEO'],
+    ['/bai-viet?manage=true', FiEdit3, 'Bài viết & SEO'],
   ]],
   ['Tài chính', [
     ['/admin/tuition', FiDollarSign, 'Tính học phí'],

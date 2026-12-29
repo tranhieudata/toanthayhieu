@@ -13,6 +13,7 @@ test('article validation handles Vietnamese slugs and rejects invalid publishing
   assert.equal(articleInput({ title: 'Bản nháp' }).status, 'draft');
   assert.equal(articleInput({ title: 'Ảnh', status: 'published', content: '<p><img src="/uploads/test.png"></p>' }).status, 'published');
   assert.equal('author' in articleInput({ title: 'Test', author: 'injected' }), false);
+  assert.throws(() => articleInput({ title: 'Test', coverImage: 'javascript:invalid' }));
 });
 
 test('article API enforces admin writes, private drafts and publishing lifecycle', { timeout: 30000 }, async t => {
@@ -46,6 +47,7 @@ test('article API enforces admin writes, private drafts and publishing lifecycle
     const draft = await request(admin, 'POST', '', { ...input, author: student._id });
     assert.equal(draft.status, 201); assert.equal(draft.data.slug, 'loi-giai-toan'); assert.equal(draft.data.author, String(admin._id));
     await t.test('drafts cannot be read or listed by guests or students', async () => {
+      assert.deepEqual((await request(null, 'GET', '?overview=1')).data.sections, []);
       for (const user of [null, student]) {
         assert.equal((await request(user, 'GET', '/loi-giai-toan')).status, 404);
         assert.equal((await request(user, 'GET', '?manage=true')).data.total, 0);
@@ -55,7 +57,11 @@ test('article API enforces admin writes, private drafts and publishing lifecycle
     });
     await t.test('publishing makes content public, with search, unique URLs and unpublishing', async () => {
       const url = `/${draft.data._id}`;
-      const published = await request(admin, 'PUT', url, { ...input, status: 'published' });
+      const published = await request(admin, 'PUT', url, { ...input, status: 'published', coverImage: '/uploads/math.jpg' });
+      const [section] = (await request(null, 'GET', '?overview=1')).data.sections;
+      assert.equal(section.category, input.category);
+      assert.equal(section.articles[0].coverImage, '/uploads/math.jpg');
+      assert.equal('content' in section.articles[0], false);
       assert.equal(published.status, 200); assert.ok(published.data.publishedAt);
       const publicRead = await request(null, 'GET', '/loi-giai-toan');
       assert.equal(publicRead.status, 200); assert.equal(publicRead.data.content, input.content);

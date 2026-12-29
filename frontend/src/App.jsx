@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { articleRedirect } from './utils/articleRedirect';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CommunityProvider } from './context/CommunityContext';
@@ -93,6 +94,11 @@ function AccountAccess({ children }) {
   return children;
 }
 
+function LegacyArticleRedirect() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate replace to={{ pathname: articleRedirect(pathname) || '/bai-viet', search, hash }} />;
+}
+
 function App() {
   return (
     <AuthProvider>
@@ -106,11 +112,12 @@ function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/classes" element={<ClassesPage />} />
-          <Route path="/new" element={<ArticlesPage />} />
+          <Route path="/new/*" element={<LegacyArticleRedirect />} />
+          <Route path="/bai-viet" element={<ArticlesPage />} />
           <Route path="/dot/articles" element={<DotArticlesPage />} />
-          <Route path="/new/write" element={<AdminRoute><AdminArticleEditor /></AdminRoute>} />
-          <Route path="/new/:slug/edit" element={<AdminRoute><AdminArticleEditor /></AdminRoute>} />
-          <Route path="/new/:slug" element={<ArticlePage />} />
+          <Route path="/bai-viet/write" element={<AdminRoute><AdminArticleEditor /></AdminRoute>} />
+          <Route path="/bai-viet/:slug/edit" element={<AdminRoute><AdminArticleEditor /></AdminRoute>} />
+          <Route path="/bai-viet/:slug" element={<ArticlePage />} />
           <Route path="/mo-phong" element={<Simulator />} />
           <Route path="/print/homework/:token" element={<PublicHomeworkPrintPage />} />
           <Route path="/print/exam/:token" element={<PublicHomeworkPrintPage source="exam" />} />

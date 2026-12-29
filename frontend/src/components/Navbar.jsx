@@ -25,14 +25,14 @@ export default function Navbar({ homeNavigation = false }) {
   const tabs = user ? [
     { to: '/dashboard', label: 'Tổng quan', icon: FiHome, active: location.pathname === '/dashboard' && location.hash !== '#my-classes' },
     { to: '/community', label: 'Cộng đồng', icon: FiHeart, active: location.pathname.startsWith('/community') },
-    { to: '/new', label: 'Bài viết', icon: FiBookOpen, active: location.pathname.startsWith('/new') },
+    { to: '/bai-viet', label: 'Bài viết', icon: FiBookOpen, active: location.pathname.startsWith('/bai-viet') },
     // Admins open it from the admin sidebar.
     ...(!isAdmin ? [{ to: '/mo-phong', label: 'Mô phỏng', icon: FiBox, active: location.pathname === '/mo-phong' }] : []),
     ...(!isAdmin ? [{ to: '/homeworks', label: 'Bài tập', icon: FiBookOpen, active: location.pathname.startsWith('/homeworks') }] : []),
     { to: '/classes', label: 'Lớp học', icon: FiLayers, active: location.pathname === '/classes' || location.pathname.startsWith('/class/') || location.pathname.startsWith('/lesson') || location.pathname.startsWith('/courses/') },
     ...(!isAdmin ? [{ to: '/dashboard#my-classes', label: 'Lớp học của tôi', icon: FiUsers, active: location.pathname === '/dashboard' && location.hash === '#my-classes' }] : []),
     ...(!isAdmin ? [{ to: '/exams', label: 'Đề kiểm tra', icon: FiClipboard, active: location.pathname.startsWith('/exams') }] : [{ to: '/admin', label: 'Quản trị', icon: FiSettings, active: location.pathname.startsWith('/admin') }]),
-  ] : [{ to: '/classes', label: 'Lớp học', icon: FiLayers, active: location.pathname === '/classes' }, { to: '/new', label: 'Bài viết', icon: FiBookOpen, active: location.pathname.startsWith('/new') }, { to: '/mo-phong', label: 'Mô phỏng', icon: FiBox, active: location.pathname === '/mo-phong' }];
+  ] : [{ to: '/classes', label: 'Lớp học', icon: FiLayers, active: location.pathname === '/classes' }, { to: '/bai-viet', label: 'Bài viết', icon: FiBookOpen, active: location.pathname.startsWith('/bai-viet') }, { to: '/mo-phong', label: 'Mô phỏng', icon: FiBox, active: location.pathname === '/mo-phong' }];
   useEffect(() => { setDropdownOpen(false); }, [location.pathname, location.search]);
   useEffect(() => {
     if (!dropdownOpen && !mobileOpen) return;
@@ -41,7 +41,7 @@ export default function Navbar({ homeNavigation = false }) {
     return () => window.removeEventListener('keydown', close);
   }, [dropdownOpen, mobileOpen]);
   useEffect(() => { setMobileOpen(false); }, [location]);
-  const links = hub ? ['/dashboard','/classes','/homeworks','/exams','/community','/dashboard#my-classes','/mo-phong','/new']
+  const links = hub ? ['/dashboard','/classes','/homeworks','/exams','/community','/dashboard#my-classes','/mo-phong','/bai-viet']
     .map(path => tabs.find(tab => tab.to === path)).filter(Boolean) : tabs;
   return <header className={hub ? 'student-topbar hub-bar' + (compact ? ' compact' : '') : 'student-topbar'} data-theme={dark ? 'dark' : 'light'}>
     <div className="student-topbar-inner">
@@ -83,7 +83,7 @@ export default function Navbar({ homeNavigation = false }) {
         </div>
       </div>
       {hub && mobileOpen && <button className="hub-scrim" aria-label="Đóng menu" onClick={() => setMobileOpen(false)}/>}
-      <nav className={'student-primary-tabs' + (mobileOpen ? ' open' : '')} aria-label={homeNavigation && !user ? 'Khám phá Toán Thầy Hiếu' : 'Điều hướng học sinh'}>{homeNavigation && !user ? <><a className="student-primary-tab" href="#cach-hoc">Cách học cùng thầy</a><a className="student-primary-tab" href="#lop-hoc">Lớp học</a><Link className="student-primary-tab" to="/new">Bài viết</Link><Link className="student-primary-tab" to="/mo-phong">Mô phỏng</Link><a className="student-primary-tab" href="#bat-dau">Hướng dẫn bắt đầu</a></> : links.map(({ to, label, icon: Icon, active }) => <Link title={label} aria-label={label} key={to} to={to} aria-current={active ? 'page' : undefined} className={`student-primary-tab ${active ? 'is-active' : ''}`}><Icon /><span>{label}</span></Link>)}{hub && <Link className="student-primary-tab hub-settings" to="/account" title="Cài đặt" aria-label="Cài đặt"><FiSettings/><span>Cài đặt</span></Link>}</nav>
+      <nav className={'student-primary-tabs' + (mobileOpen ? ' open' : '')} aria-label={homeNavigation && !user ? 'Khám phá Toán Thầy Hiếu' : 'Điều hướng học sinh'}>{homeNavigation && !user ? <><a className="student-primary-tab" href="#cach-hoc">Cách học cùng thầy</a><a className="student-primary-tab" href="#lop-hoc">Lớp học</a><Link className="student-primary-tab" to="/bai-viet">Bài viết</Link><Link className="student-primary-tab" to="/mo-phong">Mô phỏng</Link><a className="student-primary-tab" href="#bat-dau">Hướng dẫn bắt đầu</a></> : links.map(({ to, label, icon: Icon, active }) => <Link title={label} aria-label={label} key={to} to={to} aria-current={active ? 'page' : undefined} className={`student-primary-tab ${active ? 'is-active' : ''}`}><Icon /><span>{label}</span></Link>)}{hub && <Link className="student-primary-tab hub-settings" to="/account" title="Cài đặt" aria-label="Cài đặt"><FiSettings/><span>Cài đặt</span></Link>}</nav>
     </div>
   </header>;
 }

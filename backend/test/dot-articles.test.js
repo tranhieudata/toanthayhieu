@@ -1,5 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
 const mongoose = require('mongoose');
 const express = require('express');
 const jwt = require('jsonwebtoken');
@@ -25,6 +27,20 @@ test('Dot renders only supported markup, validates fields and fills metadata', (
   assert.ok(!prepareArticle({ content: '<div>HTML</div>' }).content.includes('<div>'));
   for (const fields of [{content:''}, {content:'## Chỉ có tiêu đề'}, {author:'other'}, {category:'bad'}, {title:42}]) {
     assert.throws(() => prepareArticle({ ...input, ...fields }));
+  }
+});
+
+test('Dot keeps image positions and captions out of SEO excerpts', () => {
+  const article = prepareArticle({ ...input, content: [
+    '![Hình "ABC"](https://example.org/a.png?a=1&b=2 "Minh họa <ABC>")',
+    'Lời giải',
+    '![Đồ thị](/uploads/math.jpg)',
+  ].join('\n') });
+  assert.equal(article.excerpt, 'Lời giải');
+  assert.equal(article.seoDescription, 'Lời giải');
+  assert.equal(article.content, '<p><img src="https://example.org/a.png?a=1&amp;b=2" alt="Hình &quot;ABC&quot;"></p><p><em>Minh họa &lt;ABC&gt;</em></p>\n<p>Lời giải</p>\n<p><img src="/uploads/math.jpg" alt="Đồ thị"></p>');
+  for (const value of ['javascript:bad', '/uploads/../other', 'data:text/plain,text', 'http://example.org/a.png', 'https://example.org/"bad']) {
+    assert.throws(() => prepareArticle({ ...input, content:'Ví dụ\n![ảnh](' + value + ')' }));
   }
 });
 
@@ -61,6 +77,29 @@ test('Dot article API grants only the selected permissions', { timeout: 30000 },
     assert.ok(info.active && !info.canPublish && !info.token && !info.digest);
     assert.notEqual((await ArticleKey.findById(admin._id).select('+digest')).digest,first.token);
     await call('/dot/verify',first.token,{},200);
+    const upload = async (token, bytes, expected) => {
+      const body = new FormData();
+      body.append('file', new Blob([bytes], {type:'image/png'}), 'example.png');
+      const result = await fetch(base + '/dot/images', { method:'POST', headers:{Authorization:'Bearer ' + token}, body });
+      assert.equal(result.status, expected);
+      return result.json();
+    };
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    await upload('bad-key', png, 401);
+    await upload(first.token, Buffer.from('not a png image'), 415);
+    await upload(first.token, Buffer.alloc(5*1024*1024+1), 413);
+    const { url } = await upload(first.token, png, 201);
+    assert.match(url, /^\/uploads\/article-[a-f0-9]{40}\.png$/);
+    const file = path.join(__dirname, '..', url);
+    try {
+      assert.deepEqual(await fs.readFile(file), png);
+      const withImage = { ...input, slug:'test-image', content:input.content + '\n![Hình vẽ](' + url + ' "Ví dụ")' };
+      const rendered = await call('/dot/preview', first.token, withImage, 200);
+      assert.ok(rendered.content.includes('<img src="' + url + '" alt="Hình vẽ">'));
+      const created = await call('/dot', first.token, withImage, 201);
+      assert.equal(created.content, rendered.content);
+      await call('/'+created._id, adminJwt, null, 200, 'DELETE');
+    } finally { await fs.unlink(file); }
     const preview = await call('/dot/preview',first.token,input,200);
     assert.equal(preview.slug,'duong-trung-binh-cua-tam-giac');
     assert.equal(await Article.countDocuments(),0);

@@ -7,7 +7,7 @@ function slugify(value) {
 
 function articleInput(body) {
   const result = {};
-  const limits = { title: 200, slug: 200, category: 80, excerpt: 500, content: 1000000, seoTitle: 200, seoDescription: 500 };
+  const limits = { title: 200, slug: 200, category: 80, coverImage: 2048, excerpt: 500, content: 1000000, seoTitle: 200, seoDescription: 500 };
   for (const [key, limit] of Object.entries(limits)) {
     if (body[key] !== undefined && (typeof body[key] !== 'string' || body[key].length > limit)) throw new Error(`Trường ${key} không hợp lệ (tối đa ${limit} ký tự).`);
     result[key] = (body[key] || '').trim();
@@ -15,6 +15,13 @@ function articleInput(body) {
   if (!result.title) throw new Error('Vui lòng nhập tiêu đề bài viết.');
   result.slug = slugify(result.slug || result.title);
   if (!result.slug || ['write', 'manage'].includes(result.slug)) throw new Error('Vui lòng chọn đường dẫn khác cho bài viết.');
+  if (result.coverImage && !/^(?:https:\/\/[^\s/]+\/|\/uploads\/)[^\s"<>]+$/i.test(result.coverImage)) {
+    throw new Error('Ảnh bìa cần là URL HTTPS hoặc ảnh trong /uploads/.');
+  }
+  if (result.coverImage) {
+    try { new URL(result.coverImage, 'https://example.invalid'); }
+    catch { throw new Error('URL ảnh bìa không hợp lệ.'); }
+  }
   result.category ||= 'Khác';
   result.status = body.status || 'draft';
   if (!['draft', 'published'].includes(result.status)) throw new Error('Trạng thái bài viết không hợp lệ.');
@@ -38,8 +45,23 @@ exports.list = async (req, res) => {
       const pattern = req.query.q.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.$or = ['title', 'excerpt'].map(field => ({ [field]: { $regex: pattern, $options: 'i' } }));
     }
+    if (req.query.overview === '1' && !filter.category && !filter.$or && filter.status === 'published') {
+      const categories = await Article.distinct('category', filter);
+      const sections = await Promise.all(categories.slice(0, 12).map(async category => {
+        const where = { ...filter, category };
+        const [articles, total] = await Promise.all([
+          Article.find(where).select('-content').populate('author', 'name')
+            .sort({ publishedAt: -1, createdAt: -1, _id: -1 }).limit(2),
+          Article.countDocuments(where),
+        ]);
+        return { category, articles, total };
+      }));
+      const visible = sections.filter(section => section.articles.length);
+      visible.sort((a,b) => b.articles[0].publishedAt - a.articles[0].publishedAt);
+      return res.json({ sections: visible });
+    }
     const [articles, total] = await Promise.all([
-      Article.find(filter).select('-content').populate('author', 'name').sort({ publishedAt: -1, createdAt: -1 }).skip((page - 1) * 12).limit(12),
+      Article.find(filter).select('-content').populate('author', 'name').sort({ publishedAt: -1, createdAt: -1, _id: -1 }).skip((page - 1) * 12).limit(12),
       Article.countDocuments(filter),
     ]);
     res.json({ articles, total, page, pages: Math.ceil(total / 12) });
@@ -62,10 +84,11 @@ exports.save = async (req, res) => {
   try {
     const article = req.params.id ? await Article.findById(req.params.id) : new Article({ author: req.user._id });
     if (!article) return res.status(404).json({ message: 'Không tìm thấy bài viết.' });
+    if (req.params.id && req.body.coverImage === undefined) delete input.coverImage;
     Object.assign(article, input);
     if (input.status === 'published' && !article.publishedAt) article.publishedAt = new Date();
     await article.save();
-    if (!req.params.id && article.status === 'published') res.location('/new/' + article.slug);
+    if (!req.params.id && article.status === 'published') res.location('/bai-viet/' + article.slug);
     res.status(req.params.id ? 200 : 201).json(article);
   } catch (error) { failure(res, error); }
 };

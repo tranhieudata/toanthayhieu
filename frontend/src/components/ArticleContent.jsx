@@ -3,6 +3,7 @@ import katex from 'katex';
 import renderMathInElement from 'katex/contrib/auto-render';
 import 'katex/dist/katex.min.css';
 import 'quill/dist/quill.snow.css';
+import { getUploadUrl } from '../api/axios';
 
 const tags = new Set('p br h1 h2 h3 h4 h5 h6 strong b em i u s sub sup blockquote pre code ol ul li a img span div table thead tbody tfoot tr th td'.split(' '));
 
@@ -25,6 +26,12 @@ export function renderArticleContent(html) {
       }
     }
     if (node.localName === 'a') node.setAttribute('rel', 'noopener noreferrer');
+    if (node.localName === 'img') {
+      const src = node.getAttribute('src');
+      if (src?.startsWith('/uploads/')) node.setAttribute('src', getUploadUrl(src));
+      node.setAttribute('loading', 'lazy');
+      node.setAttribute('referrerpolicy', 'no-referrer');
+    }
   }
   doc.body.querySelectorAll('.ql-formula').forEach(node => {
     node.innerHTML = katex.renderToString(node.getAttribute('data-value') || '', { throwOnError: false, trust: false });
