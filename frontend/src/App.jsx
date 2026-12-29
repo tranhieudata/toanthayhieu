@@ -17,6 +17,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import CourseDetailPage from './pages/CourseDetailPage';
 import LessonPage from './pages/LessonPage';
+import DotArticlesPage from './pages/DotArticlesPage';
 import LessonDetailPage from './pages/LessonDetailPage';
 import ExercisePage from './pages/ExercisePage';
 import OAuthSuccess from './pages/OAuthSuccess';
@@ -106,6 +107,7 @@ function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/classes" element={<ClassesPage />} />
           <Route path="/new" element={<ArticlesPage />} />
+          <Route path="/dot/articles" element={<DotArticlesPage />} />
           <Route path="/new/write" element={<AdminRoute><AdminArticleEditor /></AdminRoute>} />
           <Route path="/new/:slug/edit" element={<AdminRoute><AdminArticleEditor /></AdminRoute>} />
           <Route path="/new/:slug" element={<ArticlePage />} />

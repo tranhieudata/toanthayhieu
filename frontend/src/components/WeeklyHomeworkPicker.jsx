@@ -40,7 +40,7 @@ export default function WeeklyHomeworkPicker({ entry, groups, options, loading, 
           <span className="min-w-0 break-words">{item.title}</span>
           {(!automatic || examIds.has(item._id)) && <button type="button" disabled={disabled} onClick={() => toggle(item._id)} aria-label={`Bỏ ${item.title}`} className="-mr-1.5 shrink-0 rounded p-1 hover:bg-gray-200"><FiX size={13} /></button>}
         </li>)}
-      </ul> : <p className="text-sm text-gray-500">{loading ? 'Đang tải bài tập…' : automatic ? 'Bài học này chưa có bài tập.' : 'Buổi này không giao bài tập.'}</p>}
+      </ul> : <p className="text-sm text-gray-500">{loading ? 'Đang tải bài tập…' : !options ? 'Chưa tải được bài tập.' : automatic ? 'Bài học này chưa có bài tập.' : 'Buổi này không giao bài tập.'}</p>}
 
       {open && <div className="overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
         <label className="relative block border-b border-gray-200 p-3">

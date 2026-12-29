@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FiArrowRight, FiEdit3, FiPlus, FiSearch } from 'react-icons/fi';
 import Navbar from '../components/Navbar';
+import ArticleKeyPanel from '../components/ArticleKeyPanel';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
 import '../styles/articles.css';
@@ -36,6 +37,7 @@ export default function ArticlesPage() {
   return <><Navbar /><main className="articles-shell">
     <div className="articles-heading"><div><p className="articles-eyebrow">GÓC KIẾN THỨC</p><h1>Bài viết & lời giải</h1><p>Khám phá kiến thức, lời giải toán và những chia sẻ từ thầy.</p></div>
       {isAdmin && <Link className="btn-primary articles-action" to="/new/write"><FiPlus /> Viết bài mới</Link>}</div>
+    {isAdmin && <ArticleKeyPanel />}
     <form className="articles-filters" onSubmit={e => { e.preventDefault(); filter('q', search); }}>
       <div className="articles-search"><FiSearch /><input aria-label="Tìm bài viết" placeholder="Tìm bài viết, lời giải..." value={search} onChange={e => setSearch(e.target.value)} /><button className="btn-secondary" type="submit">Tìm</button></div>
       <select aria-label="Chuyên mục" className="input-field" value={params.get('category') || ''} onChange={e => filter('category', e.target.value)}><option value="">Tất cả chuyên mục</option>{articleCategories.map(c => <option key={c}>{c}</option>)}</select>

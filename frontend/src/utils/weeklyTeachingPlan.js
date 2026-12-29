@@ -73,7 +73,9 @@ export function withPlanLessons(entry, ids, titleOf = () => '') {
 
 // Same rule as the server: exercises of the chosen lessons, unless they were given
 // to other classes only or are a test that no class has yet.
-export function automaticHomework(entry, { exams = [], homeworks = [] } = {}) {
+export function automaticHomework(entry, options) {
+  const exams = options?.exams ?? [];
+  const homeworks = options?.homeworks ?? [];
   const classId = String(entry.class?._id || entry.class);
   const lessons = entry.exam ? [] : entryLessonIds(entry);
   return lessons.flatMap(lesson => [

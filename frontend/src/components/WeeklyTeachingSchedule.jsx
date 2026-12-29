@@ -35,16 +35,24 @@ export default function WeeklyTeachingSchedule({ classes, onSaved }) {
   const courseIdsKey = [...new Set(classes.flatMap(cls => (cls.courses || []).map(course => String(course._id || course))))].sort().join(',');
 
   useEffect(() => {
-    if (!editing) return undefined;
+    if (!editing) {
+      setHomeworkOptions(null);
+      return;
+    }
     let active = true;
     const courseIds = courseIdsKey ? courseIdsKey.split(',') : [];
+    setHomeworkOptions(null);
     setLoadingContent(true);
     setContentError('');
     api.get('/teaching-sessions/lesson-progress')
       .then(({ data }) => { if (active) setProgress(data); })
       .catch(() => { if (active) setProgress(null); });
     const homeworkRequest = api.get('/teaching-sessions/homework-options', { params: { courses: courseIdsKey } })
-      .then(({ data }) => { if (active) setHomeworkOptions(data); return true; }).catch(() => false);
+      .then(({ data }) => {
+        if (!Array.isArray(data?.exams) || !Array.isArray(data?.homeworks)) return false;
+        if (active) setHomeworkOptions(data);
+        return true;
+      }).catch(() => false);
     Promise.all(courseIds.map(async courseId => {
       const [lessons, exams] = await Promise.allSettled([
         api.get('/lessons', { params: { course: courseId, summary: true } }),
@@ -197,7 +205,7 @@ export default function WeeklyTeachingSchedule({ classes, onSaved }) {
                   open={openKey === entryKey(entry)} onOpenChange={open => setOpenKey(open ? entryKey(entry) : '')}
                   onChange={next => setDraft(prev => prev.map((item, i) => i === index ? { ...next, suggestion: '' } : item))} />
                 {entry.suggestion && <p className="mt-2 text-sm text-blue-700">AI gợi ý: {entry.suggestion}</p>}
-                {!entry.isHoliday && (entry.lesson || entry.exam || entry.topic?.trim()) && <WeeklyHomeworkPicker entry={entry} groups={groups} options={homeworkOptions} loading={loadingContent} disabled={saving}
+                {!entry.isHoliday && (entry.lesson || entry.exam || entry.topic?.trim()) && <WeeklyHomeworkPicker entry={entry} groups={groups} options={homeworkOptions} loading={loadingContent || (!homeworkOptions && !contentError)} disabled={saving || loadingContent || !homeworkOptions}
                   onChange={value => updateEntry(index, 'homeworkExams', value)} />}
                 <label className="mt-3 block text-xs font-medium text-gray-600">{entry.isHoliday ? 'Ghi chú buổi nghỉ' : 'Ghi chú của thầy (không gửi phụ huynh)'}<textarea value={entry.note} maxLength={2000} disabled={saving} onChange={e => updateEntry(index, 'note', e.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800" /></label>
               </section>;

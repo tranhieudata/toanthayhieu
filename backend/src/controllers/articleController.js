@@ -65,6 +65,7 @@ exports.save = async (req, res) => {
     Object.assign(article, input);
     if (input.status === 'published' && !article.publishedAt) article.publishedAt = new Date();
     await article.save();
+    if (!req.params.id && article.status === 'published') res.location('/new/' + article.slug);
     res.status(req.params.id ? 200 : 201).json(article);
   } catch (error) { failure(res, error); }
 };

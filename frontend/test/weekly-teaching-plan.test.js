@@ -137,6 +137,14 @@ test('lessons are always split into algebra and geometry', () => {
   assert.equal(lessonSections([]).length, 2);
 });
 
+test('weekly plan can open before homework options arrive and recover when loaded', () => {
+  const entry = { class: 'class', lesson: 'a', homeworkExams: null };
+  assert.deepEqual(automaticHomework(entry, null), []);
+  assert.deepEqual(automaticHomework(entry, { exams: null, homeworks: null }), []);
+  const exam = { _id: 'exercise', lesson: 'a', classes: [] };
+  assert.deepEqual(automaticHomework(entry, { exams: [exam] }), [exam]);
+});
+
 test('homework follows the chosen lessons and the class', () => {
   const options = {
     exams: [
