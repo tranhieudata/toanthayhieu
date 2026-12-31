@@ -1,5 +1,5 @@
 import {
-  LuCircle, LuEraser, LuHand, LuHighlighter, LuLasso, LuMinus, LuMousePointer2, LuMoveUpRight, LuPen, LuPrinter, LuRedo2, LuShapes, LuSparkles,
+  LuCircle, LuEraser, LuHand, LuHighlighter, LuLasso, LuMinus, LuMousePointer2, LuMoveUpRight, LuNetwork, LuPen, LuPrinter, LuRedo2, LuShapes, LuSparkles,
   LuSquare, LuTrash2, LuTriangle, LuUndo2, LuUnfoldVertical,
 } from 'react-icons/lu';
 import { PEN_SIZES } from '../../utils/ink';
@@ -14,9 +14,10 @@ const SHAPES = [
 const TOOLS = [
   ['view', 'Xem, bôi đen chữ', LuMousePointer2], ['pen', 'Bút viết', LuPen], ['highlighter', 'Bút dạ quang', LuHighlighter], ['eraser', 'Tẩy', LuEraser],
   ['shape', 'Hình khối', LuShapes], ['lasso', 'Khoanh để di chuyển, xóa', LuLasso], ['space', 'Chèn chỗ trống dưới câu hỏi', LuUnfoldVertical], ['figure', 'Hình gợi ý từ đề bài', LuSparkles],
+  ['backward', 'Sơ đồ tư duy ngược', LuNetwork],
 ];
 const HINTS = {
-  view: 'Bôi đen câu hỏi để xem hình gợi ý.', space: 'Chạm vào câu hỏi để thêm chỗ trống bên dưới.', figure: 'Chạm vào câu hỏi để xem hình gợi ý.', lasso: 'Khoanh quanh nét viết hoặc chạm vào hình để chọn.',
+  view: 'Bôi đen câu hỏi để xem hình gợi ý, tư duy ngược.', space: 'Chạm vào câu hỏi để thêm chỗ trống bên dưới.', figure: 'Chạm vào câu hỏi để xem hình gợi ý.', backward: 'Chạm vào bài toán để lập sơ đồ tư duy ngược.', lasso: 'Khoanh quanh nét viết hoặc chạm vào hình để chọn.',
 };
 
 export default function InkToolbar({ tool, prefs, onTool, onPrefs, canUndo, canRedo, onUndo, onRedo, isEmpty, onClear, onPrint, flat = false }) {

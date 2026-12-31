@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
-import { LuCopy, LuPalette, LuSparkles, LuTrash2 } from 'react-icons/lu';
+import { LuCopy, LuNetwork, LuPalette, LuSparkles, LuTrash2 } from 'react-icons/lu';
+import BackwardPanel from './BackwardPanel';
 import FigurePanel from './FigurePanel';
 import InkItem from './InkItem';
 import InkToolbar from './InkToolbar';
@@ -48,9 +49,10 @@ export default function InkBoard({
   const [selectedIds, setSelectedIds] = useState([]);
   const [picked, setPicked] = useState(null); // question under the selected text
   const [question, setQuestion] = useState(null); // question shown in the figure panel
+  const [problem, setProblem] = useState(null); // question shown as a backward-reasoning map
   if (history.key !== storageKey) {
     dispatch({ type: 'load', key: storageKey, ink: readInk(storageKey, storage) });
-    setDraft(null); setSelectedIds([]); setPicked(null); setQuestion(null);
+    setDraft(null); setSelectedIds([]); setPicked(null); setQuestion(null); setProblem(null);
   }
   const ink = history.present;
   const items = draft || ink.items;
@@ -97,7 +99,10 @@ export default function InkBoard({
     try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* the choice still applies to this visit */ }
     return next;
   });
+  const openBackward = found => { setProblem(found); setQuestion(null); setPicked(null); window.getSelection()?.removeAllRanges(); };
   const chooseTool = next => {
+    // With a question already selected, the button opens its map right away.
+    if (next === 'backward' && picked) { openBackward(picked.question); return; }
     setTool(next);
     setPicked(null);
     if (next !== 'lasso') setSelectedIds([]);
@@ -119,6 +124,7 @@ export default function InkBoard({
     const onKeyDown = event => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
       const key = event.key.toLowerCase();
+      if (problem) { if (key === 'escape') setProblem(null); return; }
       if ((event.ctrlKey || event.metaKey) && key === 'z') { event.preventDefault(); if (event.shiftKey) redo(); else undo(); }
       else if ((event.ctrlKey || event.metaKey) && key === 'y') { event.preventDefault(); redo(); }
       else if (key === 'escape') { if (question) setQuestion(null); else chooseTool('view'); }
@@ -347,7 +353,8 @@ export default function InkBoard({
       if (!range || !pageRef.current.contains(range.commonAncestorContainer) || selected.toString().trim().length < 3) { setPicked(null); return; }
       const found = questionAround(pageRef.current, range.startContainer, range.endContainer);
       const box = range.getBoundingClientRect(), page = pageRef.current.getBoundingClientRect();
-      setPicked(found && { question: found, x: Math.max(110, Math.min(page.width - 110, box.left + box.width / 2 - page.left)), y: box.bottom - page.top + 12 });
+      const half = page.width < 420 ? 110 : 190; // the two buttons stand on one line when there is room
+      setPicked(found && { question: found, stacked: page.width < 420, x: Math.max(half, Math.min(page.width - half, box.left + box.width / 2 - page.left)), y: box.bottom - page.top + 12 });
     };
     const onChange = () => { window.clearTimeout(timer); timer = window.setTimeout(check, 250); };
     document.addEventListener('selectionchange', onChange);
@@ -359,11 +366,12 @@ export default function InkBoard({
   const blockBottom = block => block.getBoundingClientRect().bottom - pageRef.current.getBoundingClientRect().top;
 
   const handlePageClick = event => {
-    if (tool !== 'space' && tool !== 'figure') return;
+    if (!['space', 'figure', 'backward'].includes(tool)) return;
     const found = questionAround(pageRef.current, event.target);
     if (!found) return;
     event.preventDefault();
     if (tool === 'figure') openFigure(found);
+    else if (tool === 'backward') openBackward(found);
     else commit(addSpace(ink, found.blockIndex, blockBottom(found.lastBlock) - 4, SPACE_HEIGHT));
   };
 
@@ -436,7 +444,7 @@ export default function InkBoard({
     <div className={`ink-board ${className} ${tool !== 'view' ? 'is-marking' : ''}`}>
       {!isPrinting && (flatToolbar ? <div className="ink-toolbar-frame">{toolbar}</div> : toolbar)}
       {inFrame(<div ref={pageRef} onClick={handlePageClick} style={fixedWidth && hasInk && ink.width ? { width: ink.width, maxWidth: 'none' } : undefined}
-        className={`ink-page ${pageClassName} ${hasInk ? 'has-ink' : ''} ${tool === 'space' || tool === 'figure' ? 'is-picking' : ''}`}>
+        className={`ink-page ${pageClassName} ${hasInk ? 'has-ink' : ''} ${['space', 'figure', 'backward'].includes(tool) ? 'is-picking' : ''}`}>
         {children}
         <div ref={surfaceRef} onClick={handleSurfaceClick} className={`ink-surface ${surfaceActive ? `is-active is-${tool}` : ''}`}>
           <svg className="ink-items" aria-hidden="true">
@@ -452,12 +460,14 @@ export default function InkBoard({
           {!onlyFigures && <button type="button" onClick={recolorSelected} title="Đổi sang màu bút đang chọn" aria-label="Đổi sang màu bút đang chọn" className="ink-button"><LuPalette /></button>}
           <button type="button" onClick={removeSelected} title="Xóa phần đã chọn" aria-label="Xóa phần đã chọn" className="ink-button"><LuTrash2 /></button>
         </div>}
-        {picked && <button type="button" className="figure-suggest print:hidden" style={{ left: picked.x, top: picked.y }} onPointerDown={event => event.preventDefault()} onClick={() => openFigure(picked.question)}>
-          <LuSparkles /> Hiển thị hình gợi ý
-        </button>}
+        {picked && <div className={`figure-suggests print:hidden ${picked.stacked ? 'is-stacked' : ''}`} style={{ left: picked.x, top: picked.y }} onPointerDown={event => event.preventDefault()}>
+          <button type="button" className="figure-suggest" onClick={() => openFigure(picked.question)}><LuSparkles /> Hiển thị hình gợi ý</button>
+          <button type="button" className="figure-suggest" onClick={() => openBackward(picked.question)}><LuNetwork /> Tư duy ngược</button>
+        </div>}
       </div>)}
       <canvas ref={canvasRef} className="ink-live print:hidden" aria-hidden="true" />
       {question && !isPrinting && <FigurePanel key={question.text} question={question} maxWidth={pageRef.current.offsetWidth - 32} canRedraw={canRedraw} onInsert={insertFigure} onClose={() => setQuestion(null)} />}
+      {problem && !isPrinting && <BackwardPanel key={problem.text} question={problem} canRedraw={canRedraw} onClose={() => setProblem(null)} />}
     </div>
   );
 }

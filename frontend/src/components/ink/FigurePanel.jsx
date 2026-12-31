@@ -36,26 +36,29 @@ function GeometryPreview({ engine, compiled, maxWidth, onInsert }) {
     <svg viewBox="0 0 800 600" role="img" aria-label={figure.steps.join('. ')} className={`figure-preview ${figure.is3D ? 'is-3d' : ''}`} {...turning}>
       <g ref={group} dangerouslySetInnerHTML={{ __html: markup }} />
     </svg>
-    {figure.is3D && <p className="figure-note mb-2">Kéo hình để xoay, rồi chèn ở góc nhìn đang chọn.</p>}
+    {figure.is3D && <p className="figure-note mb-2">Kéo hình để xoay, {onInsert ? 'rồi chèn ở góc nhìn đang chọn.' : 'để xem các góc nhìn khác.'}</p>}
     {figure.warnings.length > 0 && <div className="figure-warnings" role="status">{figure.warnings.map(warning => <p key={warning}>{warning}</p>)}</div>}
-    <button type="button" onClick={insert} className="ink-print w-full justify-center">Chèn dưới câu hỏi</button>
+    {onInsert && <button type="button" onClick={insert} className="ink-print w-full justify-center">Chèn dưới câu hỏi</button>}
   </>;
 }
 
-// Shows the suggested figure of one question; the page only changes when it is inserted.
-export default function FigurePanel({ question, maxWidth, canRedraw, onInsert, onClose }) {
+// The suggested figure of one question. Without onInsert it is only looked at;
+// autoAsk goes on to the AI by itself when the simulator cannot draw the question.
+export function FigureSuggestion({ question, maxWidth, canRedraw, onInsert, autoAsk = false }) {
   const [state, setState] = useState({ status: 'loading' });
   const request = useRef(null);
 
   useEffect(() => {
     let active = true;
+    const unknown = () => { if (autoAsk) askAi(false); else setState({ status: 'unknown' }); };
     loadEngine().then(engine => {
       if (!active) return;
       const compiled = engine.geometryOf(question.text);
-      setState(compiled ? { status: 'drawn', engine, compiled } : { status: 'unknown' });
-    }).catch(() => { if (active) setState({ status: 'unknown' }); });
+      if (compiled) setState({ status: 'drawn', engine, compiled });
+      else unknown();
+    }).catch(() => { if (active) unknown(); });
     return () => { active = false; request.current?.abort(); };
-  }, [question.text]);
+  }, [question.text]); // eslint-disable-line react-hooks/exhaustive-deps -- one figure per question
 
   // Gemini takes about 20 seconds, so it is only asked when the reader wants it.
   const askAi = redraw => {
@@ -71,11 +74,7 @@ export default function FigurePanel({ question, maxWidth, canRedraw, onInsert, o
   const askButton = label => <button type="button" onClick={() => askAi(false)} className="ink-choice mt-1 w-full justify-center">{label}</button>;
 
   return (
-    <aside className="figure-panel print:hidden" role="dialog" aria-label={`Hình gợi ý ${question.label}`}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-semibold">Hình gợi ý · {question.label}</h2>
-        <button type="button" onClick={onClose} aria-label="Đóng" title="Đóng (Esc)" className="ink-button"><LuX /></button>
-      </div>
+    <>
       {['loading', 'asking'].includes(state.status) && <div role="status" className="py-6 text-center text-sm">
         <span className="mx-auto mb-3 block h-7 w-7 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600 motion-reduce:animate-none" />
         {state.status === 'asking' ? 'AI đang dựng hình, có thể mất khoảng 20–30 giây.' : 'Đang dựng hình…'}
@@ -91,10 +90,23 @@ export default function FigurePanel({ question, maxWidth, canRedraw, onInsert, o
         <svg viewBox={`0 0 ${size.w} ${size.h}`} role="img" aria-label={`Hình vẽ minh họa ${question.label}`} className="figure-preview"><FigureDrawing data={state.figure} w={size.w} h={size.h} /></svg>
         <p className="figure-note mb-3">Hình do AI dựng theo đề, hãy đối chiếu lại với đề bài.</p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => onInsert(state.figure, figureSize(state.figure, maxWidth))} className="ink-print flex-1 justify-center">Chèn dưới câu hỏi</button>
+          {onInsert && <button type="button" onClick={() => onInsert(state.figure, figureSize(state.figure, maxWidth))} className="ink-print flex-1 justify-center">Chèn dưới câu hỏi</button>}
           {canRedraw && <button type="button" onClick={() => askAi(true)} title="Vẽ lại hình khác" className="ink-choice"><LuRefreshCw /> Vẽ lại</button>}
         </div>
       </>}
+    </>
+  );
+}
+
+// The page only changes when the figure is inserted.
+export default function FigurePanel({ question, onClose, ...rest }) {
+  return (
+    <aside className="figure-panel print:hidden" role="dialog" aria-label={`Hình gợi ý ${question.label}`}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold">Hình gợi ý · {question.label}</h2>
+        <button type="button" onClick={onClose} aria-label="Đóng" title="Đóng (Esc)" className="ink-button"><LuX /></button>
+      </div>
+      <FigureSuggestion question={question} {...rest} />
     </aside>
   );
 }

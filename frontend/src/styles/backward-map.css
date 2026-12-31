@@ -1,0 +1,71 @@
+.backward-overlay { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: #0b153080; }
+.backward-panel { display: flex; flex-direction: column; width: min(1240px, 100%); max-height: 100%; overflow: hidden; border: 1px solid var(--theme-border); border-radius: 20px;
+  background: var(--theme-surface); color: var(--theme-text); box-shadow: 0 24px 60px #0f172a4d; font-size: 15px; line-height: 1.5; }
+.backward-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 20px; border-bottom: 1px solid var(--theme-border); }
+.backward-panel h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.backward-body { min-height: 0; overflow-y: auto; padding: 16px 20px 18px; container: backward / inline-size; overscroll-behavior: contain; }
+.backward-question { max-height: 7.5em; overflow-y: auto; padding: 10px 14px; border-radius: 12px; background: var(--theme-raised); overflow-wrap: anywhere; }
+.backward-panel h2 { margin-right: auto; }
+.backward-figure-button { border: 1px solid var(--theme-border); }
+.backward-main { min-width: 0; container: backward-main / inline-size; }
+.backward-figure { width: min(100%, 420px); margin: 14px auto 0; padding: 12px; border: 1px solid var(--theme-border); border-radius: 14px; }
+.backward-figure[hidden] { display: none; }
+.backward-figure .figure-preview { margin: 0 0 6px; }
+/* The figure stays in view while a long map scrolls beside it. */
+@container backward (min-width: 800px) {
+  .backward-columns.has-figure { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 32%, 380px); gap: 18px; align-items: start; }
+  .backward-columns.has-figure .backward-figure { grid-column: 2; grid-row: 1; position: sticky; top: 0; width: 100%; }
+  .backward-columns.has-figure .backward-main { grid-column: 1; grid-row: 1; }
+}
+.backward-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+.backward-tools .ink-choice { border: 1px solid var(--theme-border); }
+.backward-panel footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+
+.backward-node { position: relative; width: fit-content; max-width: 270px; padding: 11px 14px; border: 1.5px solid #93b4f5; border-radius: 14px; background: linear-gradient(135deg, #dce8ff, #eef8ff); color: #14234a; overflow-wrap: anywhere; animation: figure-in .2s ease-out; }
+.backward-node.is-goal { max-width: 420px; border-color: transparent; background: linear-gradient(110deg, #2142e0, #0a72c4); color: #fff; }
+.backward-node.is-known { border-color: #7fcfae; background: linear-gradient(135deg, #cbf3e2, #ecfaf1); color: #0b3d2e; }
+.backward-node > p { margin: 0; font-weight: 600; }
+.backward-node > small { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 13px; font-weight: 600; }
+.backward-node > button { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; margin-top: 7px; padding: 0 12px; border-radius: 10px; background: #fff; color: #1f45d0; font-size: 14px; font-weight: 650; }
+.backward-node > button:hover { background: #f0f5ff; }
+.backward-node > button:focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; }
+.backward-node > button svg { transition: transform .15s; }
+.backward-node > button[aria-expanded='true'] svg { transform: rotate(180deg); }
+html[data-theme='dark'] .backward-node:not(.is-goal, .is-known) { border-color: #3d5ca8; background: linear-gradient(135deg, #24397a, #1a3a56); color: #eef3ff; }
+html[data-theme='dark'] .backward-node.is-known { border-color: #2c7a61; background: linear-gradient(135deg, #14493d, #1b3a36); color: #dcf8ec; }
+
+/* Wide: a tree that grows downwards from the goal. */
+.backward-scroll { overflow-x: auto; padding: 10px 0 4px; }
+.backward-tree, .backward-tree ul { display: flex; justify-content: center; margin: 0; padding: 0; list-style: none; }
+.backward-tree { width: max-content; min-width: 100%; }
+.backward-tree li { position: relative; display: flex; flex-direction: column; align-items: center; padding: 0 8px; text-align: center; }
+.backward-tree { --line: 2px solid #8aa6dc; }
+.backward-why { position: relative; max-width: 300px; margin: 14px 0 0; padding: 4px 12px; border: 1px dashed #e0a352; border-radius: 10px; background: color-mix(in srgb, #ffc46b 18%, var(--theme-surface)); font-size: 14px; overflow-wrap: anywhere; }
+.backward-why::before { content: ''; position: absolute; left: 50%; bottom: 100%; height: 14px; border-left: var(--line); }
+.backward-tree li > ul { position: relative; padding-top: 16px; }
+.backward-tree li > ul::before { content: ''; position: absolute; top: 0; left: 50%; height: 16px; border-left: var(--line); }
+.backward-tree ul > li { padding-top: 18px; }
+.backward-tree ul > li::before { content: ''; position: absolute; top: 0; left: 50%; height: 18px; border-left: var(--line); }
+.backward-tree ul > li::after { content: ''; position: absolute; top: 0; left: 0; right: 0; border-top: var(--line); }
+.backward-tree ul > li:first-child::after { left: 50%; }
+.backward-tree ul > li:last-child::after { right: 50%; }
+.backward-tree ul > li:only-child::after { display: none; }
+
+/* Narrow: the same tree as an indented list. */
+@container backward-main (max-width: 760px) {
+  .backward-tree { width: auto; }
+  .backward-tree, .backward-tree ul { display: block; }
+  .backward-tree li { display: block; padding: 0; text-align: left; }
+  .backward-node, .backward-node.is-goal { max-width: none; }
+  .backward-node > small { justify-content: flex-start; }
+  .backward-why { width: fit-content; max-width: none; margin: 10px 0 0 16px; }
+  .backward-why::before { left: 14px; height: 10px; }
+  .backward-tree li > ul { margin-left: 9px; padding-top: 0; }
+  .backward-tree li > ul::before { display: none; }
+  .backward-tree ul > li { padding: 10px 0 0 15px; }
+  .backward-tree ul > li::before { left: 0; height: 100%; }
+  .backward-tree ul > li:last-child::before { height: 32px; }
+  .backward-tree ul > li::after, .backward-tree ul > li:first-child::after, .backward-tree ul > li:last-child::after, .backward-tree ul > li:only-child::after { display: block; top: 32px; left: 0; right: auto; width: 15px; }
+}
+@media (max-width: 639px) { .backward-overlay { padding: 8px; } .backward-body { padding: 12px 12px 14px; } }
+@media (prefers-reduced-motion: reduce) { .backward-node { animation: none; } .backward-node > button svg { transition: none; } }
