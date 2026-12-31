@@ -53,7 +53,7 @@ function TeachingCalendar({ classroom, date, sessions, holidays, onSelect, onClo
                 <button key={day} type="button" aria-label={`${fullDate.format(new Date(day))}, ${label}`} title={label}
                   aria-pressed={day === date} aria-current={day === today ? 'date' : undefined}
                   onClick={() => onSelect(day)}
-                  className={`relative min-h-9 rounded-md px-1 py-2 text-sm font-semibold ${colors[states[0]].cell} ${day === date ? 'ring-2 ring-inset ring-slate-800' : ''}`}>
+                  className={`relative min-h-11 rounded-md sm:min-h-9 px-1 py-2 text-sm font-semibold ${colors[states[0]].cell} ${day === date ? 'ring-2 ring-inset ring-slate-800' : ''}`}>
                   {Number(day.slice(8, 10))}
                   {states.length > 1 && <span className="absolute inset-x-0 bottom-1 flex justify-center gap-0.5">
                     {states.map(state => <span key={state} className={`h-1.5 w-1.5 rounded-full ${colors[state].dot}`} />)}

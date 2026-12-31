@@ -72,7 +72,7 @@ function TeachingPlanCard({ title, plan, empty }) {
       {plan ? (
         <>
           <p className="mt-1 text-xs text-gray-500">{formatDate(plan.date)} · {plan.startTime}–{plan.endTime}</p>
-          <p className="mt-2 text-sm font-medium text-gray-800">{plan.isHoliday ? 'Nghỉ' : plan.topic || 'Chưa có bài dự kiến'}</p>
+          <p className="mt-2 break-words text-sm font-medium text-gray-800">{plan.isHoliday ? 'Nghỉ' : plan.topic || 'Chưa có bài dự kiến'}</p>
           {!plan.isHoliday && plan.exam && <button type="button" onClick={() => openExamPrintLink(plan.exam._id || plan.exam)} className="mt-1 text-sm text-blue-700 hover:underline">Mở đề kiểm tra</button>}
           {plan.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700">{plan.note}</p>}
         </>
@@ -386,7 +386,7 @@ export default function AdminTeachingSessions() {
             {canEditSession && hasChanges && !saving && <strong className="text-amber-600"> · Chưa lưu</strong>}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="teaching-save-bar flex shrink-0 items-center gap-2">
           <button type="button" title="Tải lại" aria-label="Tải lại" onClick={loadPlanner}
             disabled={saving || generatingSummary || loadingPlanner || !sessionDate || loadedClassId !== selectedClassId}
             className="btn-secondary flex items-center justify-center gap-2 disabled:opacity-50">
@@ -399,7 +399,7 @@ export default function AdminTeachingSessions() {
         </div>
       </header>
 
-      <div className={`grid gap-4 card p-4 ${availableSlots.length > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+      <div className={`grid grid-cols-1 gap-3 sm:gap-4 card p-4 ${availableSlots.length > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         <div>
           <label htmlFor="teaching-class" className="mb-1 block text-xs font-medium text-gray-500">Lớp dạy</label>
           <select id="teaching-class" className="input-field" value={selectedClassId} onChange={(event) => {
@@ -440,7 +440,7 @@ export default function AdminTeachingSessions() {
       </div>
 
       {loadingPlanner && <p role="status" className="text-sm text-gray-500">Đang tải kế hoạch dạy…</p>}
-      {planner && <div className="grid gap-4 sm:grid-cols-2">
+      {planner && <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2">
         <div>
           <TeachingPlanCard title="Kế hoạch buổi đã chọn" plan={selectedSlot} empty="Chưa có kế hoạch cho lớp vào ngày đã chọn." />
           {selectedSlot && !selectedSlot.isHoliday && <Link className="mt-2 inline-flex items-center gap-2 py-1 text-sm font-medium text-blue-700 hover:underline"
@@ -451,16 +451,16 @@ export default function AdminTeachingSessions() {
         <TeachingPlanCard title="Kế hoạch buổi trước" plan={planner.previousPlan} empty="Chưa có kế hoạch buổi trước cho lớp này." />
       </div>}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
           <section className="card p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0 break-words">
                 <h2 className="text-lg font-semibold text-gray-900">Nhật ký buổi dạy</h2>
                 {selectedLesson && joinTitles(sessionLessons) !== selectedSlot?.topic && <p className="mt-1 text-sm text-gray-500">{joinTitles(sessionLessons)}</p>}
                 {selectedExam && selectedExam._id !== selectedSlot?.exam && <button type="button" onClick={() => openExamPrintLink(selectedExam._id)} className="mt-1 text-left text-sm text-blue-700 hover:underline">{selectedExam.title}</button>}
               </div>
-              <label className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+              <label className="teaching-status-field flex flex-wrap items-center gap-2 text-sm text-gray-600">
                 Trạng thái
                 <select id="teaching-status" className="input-field" disabled={!canEditSession || saving}
                   value={form.status} onChange={event => setForm(prev => ({ ...prev, status: event.target.value }))}>
@@ -472,7 +472,7 @@ export default function AdminTeachingSessions() {
               <p className="text-xs text-gray-500">Đã đặt lại về Dự kiến. Hãy cập nhật thủ công khi dạy xong.</p>}
 
             <div className="mt-4">
-              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <div className="teaching-summary-tools mb-2 flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="teaching-summary" className="mr-auto block text-xs font-medium text-gray-500">Nhận xét gửi phụ huynh</label>
                 {hasContent && <button
                   type="button"
@@ -503,7 +503,7 @@ export default function AdminTeachingSessions() {
               <textarea
                 id="teaching-summary"
                 disabled={!canEditSession}
-                className="input-field min-h-[260px]"
+                className="teaching-summary-field input-field min-h-[260px]"
                 value={form.summary}
                 onChange={(event) => setForm((prev) => ({ ...prev, summary: event.target.value }))}
                 placeholder="Kính gửi phụ huynh lớp…"
@@ -511,20 +511,20 @@ export default function AdminTeachingSessions() {
             </div>
 
             {selectedLessonId && <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              {sessionLessons.map(lesson => <a key={lesson._id} href={`/admin/lessons/${lesson._id}/edit`} className="btn-secondary flex items-center justify-center gap-2">
-                <FiEdit2 /> {sessionLessons.length > 1 ? `Sửa: ${lesson.title}` : 'Sửa nội dung bài học'}
+              {sessionLessons.map(lesson => <a key={lesson._id} href={`/admin/lessons/${lesson._id}/edit`} className="btn-secondary flex min-w-0 items-center justify-center gap-2">
+                <FiEdit2 className="shrink-0" /> <span className="min-w-0 break-words">{sessionLessons.length > 1 ? `Sửa: ${lesson.title}` : 'Sửa nội dung bài học'}</span>
               </a>)}
             </div>}
           </section>
         </div>
 
-        <aside className="space-y-6">
+        <aside className="min-w-0 space-y-6">
           <section className="card p-4 sm:p-5">
             <h3 className="mb-3 flex items-center gap-2 font-semibold text-gray-900">
               <FiCalendar className="text-blue-600" /> Nhật ký theo ngày
             </h3>
             {journalDays.length ? (
-              <div className="max-h-[480px] space-y-4 overflow-y-auto pr-1">
+              <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1 xl:max-h-[480px]">
                 {journalDays.map(group => <div key={group.date}>
                   <h4 className="sticky top-0 mb-2 rounded bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-600">{formatDate(group.date)}</h4>
                   <div className="space-y-2">{group.items.map(session => {
@@ -535,10 +535,10 @@ export default function AdminTeachingSessions() {
                       selectSlot(toDateInputValue(session.date), session.startTime || '', session._id);
                     }} className={`w-full rounded-lg border p-3 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50/50 ${isSelected ? 'border-blue-200 bg-blue-50/70' : 'border-gray-100 bg-white'}`}>
                       <div className="flex items-start justify-between gap-2">
-                        <div><p className="font-medium text-gray-900">{title || session.summary || 'Buổi dạy'}</p>{session.startTime && <p className="mt-1 text-xs text-gray-500">{session.startTime}–{session.endTime}</p>}</div>
+                        <div className="min-w-0"><p className="font-medium text-gray-900 [overflow-wrap:anywhere]">{title || 'Buổi dạy'}</p>{session.startTime && <p className="mt-1 text-xs text-gray-500">{session.startTime}–{session.endTime}</p>}</div>
                         <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] ${statusClass[session.status] || statusClass.planned}`}>{statusOptions.find(item => item.value === session.status)?.label || session.status}</span>
                       </div>
-                      {session.summary && <p className="mt-2 line-clamp-2 text-gray-600">{session.summary}</p>}
+                      {session.summary && <p className="mt-2 line-clamp-2 text-gray-600 [overflow-wrap:anywhere]">{session.summary}</p>}
                     </button>;
                   })}</div>
                 </div>)}

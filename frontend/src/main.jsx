@@ -5,6 +5,7 @@ import './index.css'
 import { installTexCopy } from './utils/copyTex'
 import './styles/theme.css'
 import './styles/typography.css'
+import './styles/gradient.css'
 
 installTexCopy()
 

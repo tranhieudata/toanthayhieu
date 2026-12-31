@@ -211,9 +211,25 @@ html[data-theme] .admin-hub .admin-sidebar {
 }
 .teaching-workspace #teaching-status { width:auto; max-width:100%; }
 .teaching-workspace :is(select,textarea,button) { scroll-margin-top:100px; }
-@media (max-width:520px) {
-  .teaching-actions { flex-wrap:wrap; gap:8px; }
-  .teaching-actions > div:last-child { width:100%; }
-  .teaching-actions .btn-primary { flex:1; }
-  .teaching-workspace :is(select,textarea,button) { scroll-margin-top:150px; }
+/* The field grows with its text where supported, so long comments need no inner scroll. */
+.teaching-summary-field { field-sizing:content; overflow-wrap:anywhere; line-height:1.6; }
+@media (max-width:640px) {
+  /* Saving stays within thumb reach; the title scrolls away with the page. */
+  .teaching-workspace { padding-bottom:76px; }
+  .teaching-actions { position:static; background:none; border:0; padding:4px 2px 0; }
+  .teaching-save-bar {
+    position:fixed; inset:auto 0 0; z-index:40;
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:var(--theme-surface); border-top:1px solid var(--line);
+  }
+  .teaching-save-bar :is(.btn-primary,.btn-secondary) { min-height:48px; }
+  .teaching-save-bar .btn-secondary { width:52px; }
+  .teaching-save-bar .btn-primary { flex:1; }
+  .teaching-workspace :is(select,textarea,button) { scroll-margin-top:16px; scroll-margin-bottom:90px; }
+  .admin-hub main .teaching-workspace .input-field { min-height:46px; }
+  .teaching-workspace .teaching-status-field { width:100%; flex-direction:column; align-items:stretch; gap:6px; }
+  .teaching-workspace .teaching-status-field #teaching-status { width:100%; }
+  .teaching-workspace .teaching-summary-tools { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); }
+  .teaching-workspace .teaching-summary-tools label { grid-column:1/-1; }
+  .teaching-workspace .teaching-summary-tools button { justify-content:center; min-height:44px; font-size:14px; }
 }

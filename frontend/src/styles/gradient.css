@@ -1,0 +1,222 @@
+/* Site-wide gradient look. Loaded last so it wins over the page styles.
+   Screen only: printing keeps the plain styles. */
+@media screen {
+html[data-theme] {
+  --g-base: #f5f9ff;
+  --g-sky: #bfdcff;
+  --g-peach: #ffd3bd;
+  --g-butter: #ffedb8;
+  --g-glass: #ffffffd9;
+  --g-bar: #f7faffd9;
+  --g-line: #d5e0f2;
+  --g-tint: linear-gradient(100deg, #dbe7ff, #d9f1ff);
+  --g-action: linear-gradient(100deg, #2142e0, #0a72c4);
+  --g-action-hover: linear-gradient(100deg, #1a36c4, #0862ab);
+  --g-sun: linear-gradient(110deg, #ffd35a, #ff9d6c);
+  --g-scene: radial-gradient(ellipse 55% 95% at 102% 108%, #ffb684 0%, #ff9f7a88 34%, transparent 72%),
+    linear-gradient(112deg, #1730b5 0%, #2450ee 48%, #1c86dc 100%);
+  /* Inside surfaces: cards, tiles in four tones, icon badges */
+  --g-card: linear-gradient(150deg, #e4eeff 0%, #fbfdff 46%, #fff0e6 100%);
+  --g-blue: linear-gradient(135deg, #cfdfff, #e6f6ff);
+  --g-mint: linear-gradient(135deg, #c3f1df, #e6f9ee);
+  --g-violet: linear-gradient(135deg, #e0d3ff, #f7ebff);
+  --g-amber: linear-gradient(135deg, #ffdcae, #fff1d6);
+  --g-blue-solid: linear-gradient(135deg, #2f4bea, #1b8fdd);
+  --g-mint-solid: linear-gradient(135deg, #067558, #1ba487);
+  --g-violet-solid: linear-gradient(135deg, #6032d8, #a566ee);
+  --g-amber-solid: linear-gradient(135deg, #c9480c, #ee7f2d);
+  /* Washes laid over the existing flat tints, so they work in both themes */
+  --w-gray: linear-gradient(120deg, #6f9dff24, #9ad4ff14);
+  --w-blue: linear-gradient(120deg, #4f7dff38, #38bdf812 60%, #38bdf830);
+  --w-green: linear-gradient(120deg, #10b98133, #10b98108 60%, #84cc1630);
+  --w-amber: linear-gradient(120deg, #fbbf2440, #fbbf240a 60%, #fb923c38);
+  --w-red: linear-gradient(120deg, #f43f5e2b, #f43f5e08 60%, #fb923c30);
+  --w-violet: linear-gradient(120deg, #8b5cf633, #8b5cf60a 60%, #ec489926);
+  background-color: var(--g-base);
+}
+html[data-theme][data-theme='dark'] {
+  --g-card: linear-gradient(150deg, #1c2b55 0%, #171f36 50%, #33272f 100%);
+  --g-blue: linear-gradient(135deg, #24397a, #1a3a56);
+  --g-mint: linear-gradient(135deg, #14493d, #1b3a36);
+  --g-violet: linear-gradient(135deg, #3d2c70, #3a2850);
+  --g-amber: linear-gradient(135deg, #5a3719, #403020);
+  --g-base: #0c1222;
+  --g-sky: #1b3a7c;
+  --g-peach: #5a2f2f;
+  --g-butter: #43341f;
+  --g-glass: #182138e6;
+  --g-bar: #0f172af0;
+  --g-line: #33415f;
+  --g-tint: linear-gradient(100deg, #24376b, #1d4664);
+}
+
+/* One fixed backdrop for every page; page wrappers become see-through. */
+html[data-theme] body, html[data-theme] #root { background: transparent; }
+html[data-theme] body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 65% at 8% 0%, var(--g-sky), transparent 72%),
+    radial-gradient(ellipse 50% 60% at 100% 22%, var(--g-peach), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 62% 105%, var(--g-butter), transparent 72%),
+    var(--g-base);
+}
+html[data-theme] :is(.home-page, .study-page, .journal-page, .community-locket, .site-theme-surface, .admin-layout.admin-hub),
+html[data-theme] [class]:has(> .hub-bar),
+html[data-theme] #root .min-h-screen:is(.bg-gray-50, .bg-gradient-to-br) { background: transparent; }
+
+/* Shared controls */
+html[data-theme] :is(.btn-primary, .study-page .btn-primary, .study-page .study-primary, .student-dashboard .btn-primary, .admin-hub main .btn-primary, .admin-hub main button.bg-blue-600, .admin-hub main a.bg-blue-600, .hub-action, .student-register, .home-page .student-register, .home-button-primary),
+html[data-theme] .min-h-screen button.bg-blue-600 { background: var(--g-action); color: #fff; }
+html[data-theme] :is(.btn-primary, .study-page .btn-primary, .study-page .study-primary, .admin-hub main .btn-primary, .hub-action, .home-button-primary):hover:not(:disabled) { background: var(--g-action-hover); }
+html[data-theme] .card { border-color: var(--g-line); background: var(--g-glass); }
+
+/* Top bar. The blur sits on a pseudo-element: on the bar itself it would
+   become the containing block of the fixed side rail. */
+html[data-theme] .student-topbar,
+html[data-theme] .home-page .student-topbar { background: transparent; backdrop-filter: none; border-bottom-color: var(--g-line); }
+html[data-theme] .student-topbar::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; background: var(--g-bar); backdrop-filter: blur(16px);
+}
+html[data-theme] .student-school-mark { background: var(--g-sun); border-color: #ffb45e; }
+
+/* Student workspace */
+html[data-theme] .hub-bar .student-primary-tabs {
+  background: linear-gradient(185deg, var(--theme-surface) 35%, color-mix(in srgb, var(--g-sky) 60%, var(--theme-surface)) 78%, color-mix(in srgb, var(--g-peach) 75%, var(--theme-surface)));
+  border-right-color: var(--g-line);
+}
+html[data-theme] .hub-bar .student-primary-tab.is-active { background: var(--g-action); color: #fff; }
+html[data-theme] :is(.hub-grid article:not(.hub-feature), .hub-work section, .study-page .study-panel, .study-page .study-card, .study-page .card, .student-dashboard .card) { background: var(--g-glass); border-color: var(--g-line); }
+html[data-theme] :is(.hub-grid, .admin-overview) .hub-feature { background: var(--g-scene); }
+html[data-theme] :is(.hub-slot time, .hub-task:first-of-type span, .study-class-card .study-class-mark, .study-heading-icon, .hub-bar ~ .study-content .study-heading-icon) { background: var(--g-tint); }
+html[data-theme] .study-page .study-community-link { background: var(--g-sun); border-color: transparent; color: #33200f; }
+html[data-theme] .study-community-link :is(small, .study-community-heart) { color: #4a2c12; }
+html[data-theme] .hub-ring {
+  background: radial-gradient(closest-side, var(--theme-surface) 82%, transparent 83%),
+    conic-gradient(#2142e0, #1c93e4 calc(var(--percent) * .55), #ff9d6c var(--percent), var(--tint) 0);
+}
+
+/* Admin */
+html[data-theme] .admin-hub .admin-sidebar {
+  background: linear-gradient(185deg, var(--theme-surface) 40%, color-mix(in srgb, var(--g-sky) 55%, var(--theme-surface)));
+  border-right-color: var(--g-line);
+}
+html[data-theme] .admin-sidebar nav a[aria-current] { background: var(--g-action); color: #fff; }
+html[data-theme] .admin-hub main .card { background: var(--g-glass); border-color: var(--g-line); }
+html[data-theme] .admin-figures a:nth-child(1) svg { background: var(--g-tint); }
+
+/* Dialogs stay solid so the page behind does not show through. */
+html[data-theme] :is(.fixed, dialog, .admin-hub main .fixed) :is(.card, .study-card, .study-panel) { background: var(--theme-surface); }
+html[data-theme] :is(dialog.card, .admin-hub main dialog.card) { background: var(--theme-surface); }
+html[data-theme] .admin-hub .admin-content-workspace > .bg-gray-50 { background: transparent; }
+
+/* Former flat accents */
+html[data-theme] :is(button, a).bg-blue-600 { background: var(--g-action); color: #fff; }
+html[data-theme] :is(button, a).bg-blue-600:hover:not(:disabled) { background: var(--g-action-hover); }
+html[data-theme] .student-topbar:not(.hub-bar) .student-primary-tab.is-active { background: var(--g-action); color: #fff; }
+html[data-theme] :is(.study-page.lesson-page .lesson-mode-button.is-active, .study-page.lesson-page .lesson-slide-button.lesson-slide-button-primary, .lesson-page .lesson-homework-button, .lesson-page .lesson-outline-item[aria-current='page'] > span, .geometry-tools button[aria-pressed='true']) { background: var(--g-action); color: #fff; border-color: transparent; }
+html[data-theme] :is(.study-page.lesson-page .lesson-mode-button.is-active, .study-page.lesson-page .lesson-slide-button.lesson-slide-button-primary, .lesson-page .lesson-homework-button):hover:not(:disabled) { background: var(--g-action-hover); color: #fff; }
+html[data-theme] .study-page.lesson-page .lesson-slide-progress-bar { background: linear-gradient(90deg, #2142e0, #1c93e4 60%, #ff9d6c); }
+html[data-theme] .lesson-page :is(.lesson-outline-panel, .lesson-article) { background: var(--g-glass); border-color: var(--g-line); }
+html[data-theme] :is(.community-button, .locket-nav-item.is-active, .community-locket .bg-blue-600, .arena-primary, .locket-brand-mark, .locket-shutter > span, .dashboard-share, .garden-review-numbers button[aria-current='step']) { background: var(--g-sun); color: #33200f; }
+html[data-theme] :is(.community-button, .arena-primary, .dashboard-share):not(:disabled):hover { background: linear-gradient(110deg, #ffdc7c, #ffae86); }
+html[data-theme] :is(.community-panel, .article-card, .article-panel) { background: var(--g-glass); border-color: var(--g-line); }
+
+@media (min-width: 641px) {
+  html[data-theme] .teaching-actions { background: var(--g-bar); backdrop-filter: blur(14px); border-radius: 0 0 14px 14px; padding-inline: 12px; }
+}
+
+/* Public home page */
+html[data-theme] .home-page { --home-ink: #14234a; --home-muted: #4d5c78; --home-blue: #1f45d0; --home-border: var(--g-line); }
+html[data-theme] .home-hero h1 > span::after { background: var(--g-sun); height: 15px; opacity: .8; }
+html[data-theme] .home-hero-visual::before {
+  background-color: transparent;
+  background-image: linear-gradient(#ffffff24 1px, transparent 1px), linear-gradient(90deg, #ffffff24 1px, transparent 1px), var(--g-scene);
+  background-size: 26px 26px, 26px 26px, auto, auto;
+}
+html[data-theme] .home-tryout { border-color: transparent; box-shadow: 0 18px 50px #12297a2e; }
+html[data-theme] .home-math-prompt { background: linear-gradient(110deg, #e8f1ff, #fff3ea); border-color: transparent; }
+html[data-theme] .home-symbol-one { color: #1f45d0; top: -44px; }
+@media (max-width: 760px) { html[data-theme] .home-symbol-one { display: none; } }
+html[data-theme] .home-symbol-two { color: #e0702f; }
+html[data-theme] .home-mini-symbols span { border-color: #fff; background: linear-gradient(140deg, #cfe1ff, #a9d8ff); }
+html[data-theme] .home-mini-symbols span:nth-child(2) { background: linear-gradient(140deg, #fff0b8, #ffcf7a); }
+html[data-theme] .home-mini-symbols span:nth-child(3) { background: linear-gradient(140deg, #ffdcc9, #ffb08c); }
+html[data-theme] :is(.home-principles, .home-classes-section) { background: #ffffff8c; }
+html[data-theme] .home-principles p { color: #56647f; }
+html[data-theme] .home-principles svg { color: #1f45d0; }
+html[data-theme] .home-learning-card { background: linear-gradient(155deg, #d3e3ff, #f3f8ff 75%); border-color: #c8daf8; }
+html[data-theme] .home-learning-card.is-sage { background: linear-gradient(155deg, #c9efee, #f1fbfa 75%); border-color: #bde2e2; }
+html[data-theme] .home-learning-card.is-amber { background: linear-gradient(155deg, #ffdfc2, #fff8ec 75%); border-color: #f5d6b8; }
+html[data-theme] :is(.home-learning-card-top > span:last-child, .home-card-tag) { color: #4f5d78; }
+html[data-theme] .home-class-card { background: #fff; }
+html[data-theme] .home-class-cover { background: linear-gradient(115deg, #1d3fd4, #2a94e6); color: #fff; }
+html[data-theme] .home-class-cover.cover-1 { background: linear-gradient(115deg, #0a6f94, #3fbcb4); color: #fff; }
+html[data-theme] .home-class-cover.cover-2 { background: linear-gradient(115deg, #ffc857, #ff8f66); color: #4a2510; }
+html[data-theme] .home-class-empty { background: #ffffffa6; border-color: #b9cbea; }
+html[data-theme] .home-class-empty > svg { color: #1f45d0; }
+html[data-theme] .home-steps li > span { background: linear-gradient(140deg, #dbe7ff, #cfeaff); border-color: #c3d8f7; }
+html[data-theme] .home-last-call { background: var(--g-scene); }
+html[data-theme] .home-last-call .home-eyebrow { color: #ffe39a; }
+html[data-theme] .home-last-call p:not(.home-eyebrow) { color: #e6efff; }
+html[data-theme] .home-button-light { background: #fff; color: #14234a; }
+html[data-theme] .home-footer p { color: #56647f; }
+
+/* ---- Inside surfaces ---- */
+/* The card gradient is opaque, so it is safe in dialogs too. */
+html[data-theme]:root :is(.card, .study-page .study-panel, .study-page .study-card, .study-page .card, .student-dashboard .card, .admin-hub main .card, .hub-grid article:not(.hub-feature), .hub-work section, .article-card, .article-panel, .study-empty, .theme-option, .dashboard-shortcut, .home-class-card, .student-dashboard .community-dashboard-widgets > div),
+html[data-theme]:root :is(div, section, article, aside, form, li, details):is(.rounded-xl, .rounded-2xl, .rounded-lg.border).bg-white:not(.shadow-xl, .shadow-2xl) { background: var(--g-card); border-color: var(--g-line); }
+
+/* Tiles: four tones in turn */
+html[data-theme] :is(.admin-shortcuts a, .admin-figures a) { --tone: var(--g-blue); --tone-solid: var(--g-blue-solid); }
+html[data-theme] :is(.admin-shortcuts, .admin-figures) a:nth-child(4n+2) { --tone: var(--g-mint); --tone-solid: var(--g-mint-solid); }
+html[data-theme] :is(.admin-shortcuts, .admin-figures) a:nth-child(4n+3) { --tone: var(--g-violet); --tone-solid: var(--g-violet-solid); }
+html[data-theme] :is(.admin-shortcuts, .admin-figures) a:nth-child(4n+4) { --tone: var(--g-amber); --tone-solid: var(--g-amber-solid); }
+html[data-theme]:root :is(.admin-shortcuts a, .admin-hub main .admin-figures a) { background: var(--tone); color: var(--theme-text); transition: transform .18s, box-shadow .18s; }
+html[data-theme] :is(.admin-shortcuts, .admin-figures) a:hover { transform: translateY(-2px); box-shadow: 0 8px 20px #1d3a8a24; }
+html[data-theme] .admin-shortcuts a svg { width: 38px; height: 38px; padding: 9px; border-radius: 11px; background: var(--tone-solid); color: #fff; }
+html[data-theme]:root .admin-figures a svg { background: var(--tone-solid); color: #fff; }
+html[data-theme]:root .today-shortcut { background: var(--g-blue); }
+html[data-theme]:root .today-shortcut + .today-shortcut { background: var(--g-mint); }
+html[data-theme] .today-shortcut :is(button:enabled, a):hover { background: #ffffff40; }
+html[data-theme][data-theme='dark'] .today-shortcut :is(button:enabled, a):hover { background: #ffffff12; }
+html[data-theme]:root .admin-content-workspace > div > header { background: var(--g-bar); }
+html[data-theme]:root .admin-page .overflow-auto :is(a, div).rounded-md.bg-white { background: linear-gradient(140deg, color-mix(in srgb, var(--g-sky) 45%, var(--theme-surface)), var(--theme-surface)); }
+html[data-theme]:root .admin-page .overflow-auto .bg-gray-50\/50.border-gray-100 { background: linear-gradient(180deg, color-mix(in srgb, var(--g-sky) 40%, var(--theme-surface)), color-mix(in srgb, var(--g-peach) 18%, var(--theme-surface))); }
+html[data-theme]:root .student-dashboard .dashboard-stats { border: 0; padding: 0; }
+html[data-theme]:root .dashboard-stat { background: var(--g-blue); border: 1px solid var(--g-line); border-radius: 18px; padding: 16px 10px; }
+html[data-theme]:root .dashboard-stat:nth-child(2) { background: var(--g-violet); }
+html[data-theme]:root .dashboard-stat:nth-child(3) { background: var(--g-amber); }
+html[data-theme]:root .dashboard-stat > svg { width: 42px; height: 42px; padding: 10px; border-radius: 12px; flex: none; color: #fff; background: var(--g-blue-solid); }
+html[data-theme]:root .dashboard-stat:nth-child(2) > svg { background: var(--g-violet-solid); }
+html[data-theme]:root .dashboard-stat:nth-child(3) > svg { background: var(--g-amber-solid); }
+html[data-theme]:root .locket-camera-stage:not(.has-photo) { background: linear-gradient(150deg, color-mix(in srgb, #ffd35a 30%, var(--theme-surface)), var(--theme-surface) 50%, color-mix(in srgb, #ff9d6c 26%, var(--theme-surface))); }
+
+/* Icon badges */
+html[data-theme]:root :is(.today-icon, .hub-slot time, .hub-task span, .study-class-card .study-class-mark, .study-heading-icon, .hub-bar ~ .study-content .study-heading-icon, .study-empty-icon, .account-section-icon, .admin-account b, .student-account-trigger > span:first-child, .dashboard-shortcut-icon) { background: var(--g-blue-solid); color: #fff; }
+html[data-theme]:root :is(.today-shortcut + .today-shortcut .today-icon, .hub-task:nth-of-type(2) span, .dashboard-shortcut.tone-green .dashboard-shortcut-icon) { background: var(--g-mint-solid); }
+html[data-theme]:root :is(.hub-task:nth-of-type(3) span, .dashboard-shortcut.tone-purple .dashboard-shortcut-icon) { background: var(--g-violet-solid); }
+html[data-theme]:root .dashboard-shortcut.tone-orange .dashboard-shortcut-icon { background: var(--g-amber-solid); }
+
+html[data-theme]:root .hub-share { background: var(--g-sun); color: #33200f; }
+
+/* Softer controls and panels inside cards */
+html[data-theme]:root :is(.btn-secondary, .study-page .btn-secondary, .admin-hub main .btn-secondary) { background: var(--g-tint); }
+html[data-theme]:root :is(.btn-secondary, .study-page .btn-secondary, .admin-hub main .btn-secondary):hover:not(:disabled) { filter: brightness(.96); }
+html[data-theme]:root :is(.study-class-schedule, .study-page .study-summary, .study-page .study-score-stat, .hub-draft label, .admin-page :is(.card, .overflow-x-auto) > table > thead > tr) { background: var(--g-tint); }
+html[data-theme]:root .admin-page :is(.card, .overflow-x-auto) > table > thead > tr > th { background: transparent; }
+
+/* Tailwind tints get a wash; their own colour stays underneath */
+html[data-theme]:root :is(.bg-gray-50, .bg-gray-50\/50, .bg-gray-100, .bg-slate-50):not(.min-h-screen, .admin-content-workspace > *) { background-image: var(--w-gray); }
+html[data-theme]:root :is(.bg-blue-50, .bg-blue-50\/40, .bg-blue-50\/60, .bg-blue-100, .bg-indigo-50, .bg-indigo-100) { background-image: var(--w-blue); }
+html[data-theme]:root :is(.bg-green-50, .bg-green-100, .bg-emerald-50, .bg-emerald-50\/40, .bg-emerald-100, .bg-teal-50) { background-image: var(--w-green); }
+html[data-theme]:root :is(.bg-yellow-50, .bg-yellow-100, .bg-amber-50, .bg-amber-100, .bg-orange-50, .bg-orange-100) { background-image: var(--w-amber); }
+html[data-theme]:root :is(.bg-red-50, .bg-red-100) { background-image: var(--w-red); }
+html[data-theme]:root :is(.bg-purple-50, .bg-purple-100) { background-image: var(--w-violet); }
+html[data-theme]:root :is(.bg-green-600, .bg-emerald-600) { background-image: linear-gradient(110deg, #04704f, #0b8a72); }
+html[data-theme]:root :is(.bg-red-600, .btn-danger) { background-image: linear-gradient(110deg, #c81e3c, #d9481c); }
+
+/* The community keeps its warm palette */
+html[data-theme] .community-locket { --w-gray: linear-gradient(120deg, #ffd35a24, #ff9d6c1f); --w-blue: linear-gradient(120deg, #ffd35a4d, #ff9d6c30); }
+html[data-theme]:root .community-panel { background: linear-gradient(150deg, color-mix(in srgb, #ffd35a 22%, var(--theme-surface)), var(--theme-surface) 48%, color-mix(in srgb, #ff9d6c 18%, var(--theme-surface))); }
+html[data-theme]:root .locket-icon-tile { background: var(--g-sun); color: #4a2510; }
+}

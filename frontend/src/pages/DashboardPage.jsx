@@ -80,8 +80,13 @@ function ProgressLineChart({ data }) {
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: 'auto', display: 'block' }}>
         <defs>
           <linearGradient id="pgGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ffda45" stopOpacity="0.25" />
-            <stop offset="100%" stopColor="#ffda45" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="#2b7de9" stopOpacity="0.25" />
+            <stop offset="100%" stopColor="#2b7de9" stopOpacity="0.02" />
+          </linearGradient>
+          <linearGradient id="pgLine" gradientUnits="userSpaceOnUse" x1={pL} y1="0" x2={W - pR} y2="0">
+            <stop offset="0%" stopColor="#3b62f0" />
+            <stop offset="60%" stopColor="#1c93e4" />
+            <stop offset="100%" stopColor="#ff8f5c" />
           </linearGradient>
           <filter id="pgShadow">
             <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.15" />
@@ -102,7 +107,7 @@ function ProgressLineChart({ data }) {
 
         {/* Line smooth */}
         {n > 1 && (
-          <path d={linePath} fill="none" stroke="#ffda45" strokeWidth="2.5"
+          <path d={linePath} fill="none" stroke="url(#pgLine)" strokeWidth="2.5"
             strokeLinejoin="round" strokeLinecap="round" />
         )}
 
